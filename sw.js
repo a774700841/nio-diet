@@ -1,12 +1,12 @@
-const CACHE = 'diet-v3.42'
+const CACHE = 'diet-v3.43'
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=3.42',
-  './app.js?v=3.42',
-  './db.js?v=3.42',
-  './data.js?v=3.42',
-  './sticker.js?v=3.42',
+  './styles.css?v=3.43',
+  './app.js?v=3.43',
+  './db.js?v=3.43',
+  './data.js?v=3.43',
+  './sticker.js?v=3.43',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.42'
+} from './data.js?v=3.43'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.42'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.42'
+} from './db.js?v=3.43'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.43'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -30,7 +30,7 @@ function poopTypeInfo(key) {
   return POOP_TYPES.find((item) => item.key === key) || POOP_TYPES[0]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.42'
+const APP_VERSION = '3.43'
 
 const state = {
   tab: 'today',
@@ -1660,21 +1660,26 @@ async function startLibraryBrush(id) {
   const entry = photoLibraryEntries().find((item) => String(item.id) === String(id))
   const source = entry?.imageOriginal || entry?.image
   if (!entry || !source) return
-  toast('正在准备涂抹…')
-  const auto = await makeFoodSticker(source)
-  let maskData = auto.ok && auto.mask
-    ? {
-        mask: auto.mask,
-        width: auto.maskWidth,
-        height: auto.maskHeight,
-        preview: auto.preview,
-      }
-    : await buildFallbackBrushData(source)
-  if (!maskData) {
-    toast('这张图片读取失败，可以先用裁剪调整')
-    return
+  let maskData = cachedBrushMask(source)
+  if (!maskData?.mask) {
+    toast('正在准备涂抹…')
+    const auto = await makeFoodSticker(source)
+    maskData = auto.ok && auto.mask
+      ? {
+          mask: auto.mask,
+          width: auto.maskWidth,
+          height: auto.maskHeight,
+          preview: auto.preview,
+          source,
+        }
+      : await buildFallbackBrushData(source)
+    if (!maskData) {
+      toast('这张图片读取失败，可以先用裁剪调整')
+      return
+    }
+    if (!auto.ok) toast('自动抠图没成功，已打开手动涂抹模式')
   }
-  if (!auto.ok) toast('自动抠图没成功，已打开手动涂抹模式')
+  rememberBrushMask(source, maskData)
   openBrushTool(maskData, {
     onDone: async (edited) => {
       if (!edited.ok) {
@@ -1682,6 +1687,13 @@ async function startLibraryBrush(id) {
         openPhotoLibraryEntrySheet(entry.id)
         return
       }
+      rememberBrushMask(source, {
+        mask: edited.mask,
+        width: edited.width,
+        height: edited.height,
+        preview: edited.preview,
+        source,
+      })
       entry.image = edited.dataUrl
       entry.imageOriginal = source
       entry.imageSticker = true
@@ -1751,8 +1763,9 @@ function openPendingStickerCrop() {
       state.pendingSharedPhotoMode = sticker.ok ? 'sticker' : 'photo'
       state.pendingSharedPhoto = sticker.ok ? sticker.dataUrl : cropped
       state.pendingStickerMask = sticker.ok && sticker.mask
-        ? { mask: sticker.mask, width: sticker.maskWidth, height: sticker.maskHeight, preview: sticker.preview }
+        ? { mask: sticker.mask, width: sticker.maskWidth, height: sticker.maskHeight, preview: sticker.preview, source: cropped }
         : null
+      if (state.pendingStickerMask) rememberBrushMask(cropped, state.pendingStickerMask)
       openSharedPhotoSheet(state.pendingSharedPhotoItem)
       if (!sticker.ok) toast('这张还是没抠好，可以再裁剪一次或使用原图')
     },
@@ -1789,8 +1802,9 @@ async function pickSummaryItemPhotoFile(id, groupIds) {
       state.pendingSharedPhotoMode = sticker.ok ? 'sticker' : 'photo'
       state.pendingSharedPhoto = sticker.ok ? sticker.dataUrl : original
       state.pendingStickerMask = sticker.ok && sticker.mask
-        ? { mask: sticker.mask, width: sticker.maskWidth, height: sticker.maskHeight, preview: sticker.preview }
+        ? { mask: sticker.mask, width: sticker.maskWidth, height: sticker.maskHeight, preview: sticker.preview, source: original }
         : null
+      if (state.pendingStickerMask) rememberBrushMask(original, state.pendingStickerMask)
       state.pendingSharedPhotoItem = String(id)
       const group = Array.isArray(groupIds) ? groupIds : []
       state.pendingSharedPhotoGroup = group.length ? group.map(String) : [String(id)]
@@ -2202,8 +2216,9 @@ async function generateDayPoster() {
   })
 }
 
-async function generateSelectionPoster(groups, rangeLabel, selectedCount, dayCount = 1) {
-  const goal = Number(state.settings.kcalGoal) || DEFAULT_SETTINGS.kcalGoal
+async function generateSelectionPoster(groups, rangeLabel, selectedCount, dayCount = 1, rangeDays = dayCount) {
+  const dailyGoal = Number(state.settings.kcalGoal) || DEFAULT_SETTINGS.kcalGoal
+  const periodGoal = dailyGoal * Math.max(1, Math.round(Number(rangeDays) || 1))
   const total = groups.reduce((sumValue, group) => {
     return (
       sumValue +
@@ -2214,16 +2229,260 @@ async function generateSelectionPoster(groups, rangeLabel, selectedCount, dayCou
     )
   }, 0)
   const roundedTotal = Math.round(total)
-  const over = roundedTotal > goal
+  const over = roundedTotal > periodGoal
   return generateStickerPoster({
     heading: rangeLabel,
     total: roundedTotal,
-    goal,
-    footLeft: `已选 ${selectedCount} 项${dayCount > 1 ? ` · ${dayCount} 天` : ''}`,
-    footRight: `${over ? '超出' : '剩余'} ${Math.abs(goal - roundedTotal)} kcal`,
+    goal: periodGoal,
+    footLeft: `已选 ${selectedCount} 项${dayCount > 1 ? ` · ${dayCount} 天有记录` : ''}`,
+    footRight: `${over ? '超出' : '剩余'} ${Math.abs(periodGoal - roundedTotal)} kcal`,
     groups: groups.map((group) => ({ ...group, right: `合计 ${group.total} kcal` })),
     footerNote: `${currentAppName()} · ${rangeLabel} 饮食记录`,
   })
+}
+
+async function generateWeeklyPoster(report) {
+  const W = 1080
+  const pad = 72
+  const days = report.weekDays || []
+  const rowH = 112
+  const contentTop = 660
+  const footerH = 110
+  const H = contentTop + days.length * rowH + footerH
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  const cnFont = (weight, size) =>
+    `${weight} ${size}px "Yuanti SC", "Hannotate SC", "幼圆", "YouYuan", "PingFang SC", "Microsoft YaHei", sans-serif`
+  const numFont = (weight, size) =>
+    `${weight} ${size}px "Chalkboard SE", "Comic Sans MS", "Yuanti SC", "幼圆", "PingFang SC", sans-serif`
+
+  ctx.fillStyle = '#fffaf4'
+  ctx.fillRect(0, 0, W, H)
+  ctx.strokeStyle = '#f3c98b'
+  ctx.lineWidth = 8
+  posterRoundRect(ctx, 24, 24, W - 48, H - 48, 36)
+  ctx.stroke()
+
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#c08b3e'
+  ctx.font = cnFont(700, 26)
+  ctx.fillText(`${report.periodLabel} · ${report.rangeLabel}`, pad, 94)
+
+  ctx.fillStyle = '#4f3b42'
+  ctx.font = cnFont(800, 58)
+  ctx.fillText('本周饮食周报', pad, 166)
+
+  ctx.fillStyle = '#8c737b'
+  ctx.font = cnFont(400, 25)
+  ctx.fillText(
+    `记录了 ${report.recordedDays} 天 · 一共 ${report.count} 项食物`,
+    pad,
+    208,
+  )
+
+  const cardY = 242
+  const cardH = 154
+  posterRoundRect(ctx, pad, cardY, W - pad * 2, cardH, 26)
+  ctx.fillStyle = '#fffdf8'
+  ctx.fill()
+  ctx.strokeStyle = '#f0dcc2'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  const stats = [
+    ['合计热量', `${report.total}`, 'kcal'],
+    ['日均摄入', `${report.avg}`, `/ ${report.goal} kcal`],
+    ['记录天数', `${report.recordedDays}`, '天'],
+    [
+      '运动',
+      `${report.exerciseDays || 0}`,
+      report.exerciseDays
+        ? `${report.exerciseMinutes || 0} 分钟 · -${report.exerciseKcal || 0} kcal`
+        : '没有运动',
+    ],
+  ]
+  const statW = (W - pad * 2) / stats.length
+  stats.forEach(([label, value, note], index) => {
+    const x = pad + statW * index
+    if (index) {
+      ctx.strokeStyle = '#f4e5d5'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([4, 8])
+      ctx.beginPath()
+      ctx.moveTo(x, cardY + 26)
+      ctx.lineTo(x, cardY + cardH - 26)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#a9848c'
+    ctx.font = cnFont(500, 21)
+    ctx.fillText(label, x + statW / 2, cardY + 38)
+    ctx.fillStyle = '#4f3b42'
+    ctx.font = numFont(700, 42)
+    ctx.fillText(value, x + statW / 2, cardY + 88)
+    ctx.fillStyle = '#b7a1a8'
+    ctx.font = cnFont(400, 18)
+    ctx.fillText(note, x + statW / 2, cardY + 120)
+  })
+
+  ctx.textAlign = 'left'
+  ctx.font = cnFont(400, 25)
+  ctx.fillStyle = '#8c737b'
+  let summaryY = cardY + cardH + 48
+  const summaryLines = []
+  if (report.maxDay) {
+    summaryLines.push(
+      `最“罪恶”的一天：${summaryLongDate(report.maxDay.date)} · ${report.maxDay.total} kcal`,
+    )
+  }
+  if (report.maxItem) {
+    summaryLines.push(
+      `热量最高：${report.maxItem.name} · ${summaryItemKcal(report.maxItem)} kcal`,
+    )
+  }
+  if (report.exerciseDays) {
+    summaryLines.push(
+      `运动：${report.exerciseDays} 天 · ${report.exerciseMinutes} 分钟 · 消耗 ${report.exerciseKcal} kcal`,
+    )
+  }
+  summaryLines.forEach((line) => {
+    ctx.fillText(posterFitText(ctx, line, W - pad * 2), pad, summaryY)
+    summaryY += 34
+  })
+
+  ctx.fillStyle = '#4f3b42'
+  ctx.font = cnFont(700, 32)
+  ctx.fillText('每日记录', pad, contentTop - 26)
+  ctx.textAlign = 'right'
+  ctx.fillStyle = '#b7a1a8'
+  ctx.font = cnFont(400, 21)
+  ctx.fillText(report.rangeLabel, W - pad, contentTop - 26)
+
+  ctx.strokeStyle = '#f0dcc2'
+  ctx.lineWidth = 2
+  ctx.setLineDash([4, 9])
+  ctx.beginPath()
+  ctx.moveTo(pad, contentTop - 6)
+  ctx.lineTo(W - pad, contentTop - 6)
+  ctx.stroke()
+  ctx.setLineDash([])
+
+  days.forEach((entry, index) => {
+    const y = contentTop + index * rowH
+    const weekday = '日一二三四五六'[parseDateKey(entry.date).getDay()]
+    const empty = !entry.has
+    ctx.globalAlpha = empty ? 0.42 : 1
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#4f3b42'
+    ctx.font = cnFont(700, 27)
+    ctx.fillText(`${shortDate(entry.date)} 周${weekday}`, pad, y + 30)
+
+    ctx.textAlign = 'right'
+    ctx.fillStyle = entry.total > report.goal ? '#c96a7a' : '#8c737b'
+    ctx.font = cnFont(600, 24)
+    ctx.fillText(empty ? '没有记录' : `${entry.total} kcal`, W - pad, y + 30)
+
+    const meals = MEALS.map((meal) => {
+      const mealItems = entry.day.meals.filter((item) => item.meal === meal.key)
+      if (!mealItems.length) return ''
+      const names = mealItems
+        .slice(0, 3)
+        .map((item) => item.name)
+        .join('、')
+      return `${meal.label} ${names}${mealItems.length > 3 ? '…' : ''}`
+    })
+      .filter(Boolean)
+      .join('  ·  ')
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#8c737b'
+    ctx.font = cnFont(400, 19)
+    ctx.fillText(
+      empty ? '这一天没有饮食记录' : posterFitText(ctx, meals, W - pad * 2),
+      pad,
+      y + 64,
+    )
+
+    const exercises = entry.day.exercises || []
+    if (exercises.length) {
+      const minutes = exercises.reduce(
+        (sumValue, exercise) => sumValue + (Number(exercise.minutes) || 0),
+        0,
+      )
+      const burned = exercises.reduce(
+        (sumValue, exercise) => sumValue + (Number(exercise.kcal) || 0),
+        0,
+      )
+      const text = `运动：${exercises.map((exercise) => exercise.name).join('、')} · ${minutes} 分钟${burned ? ` · -${burned} kcal` : ''}`
+      ctx.fillStyle = '#a9784f'
+      ctx.font = cnFont(600, 18)
+      ctx.fillText(posterFitText(ctx, text, W - pad * 2), pad, y + 91)
+    }
+
+    ctx.globalAlpha = 1
+    if (index < days.length - 1) {
+      ctx.strokeStyle = '#f4e5d5'
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([4, 9])
+      ctx.beginPath()
+      ctx.moveTo(pad, y + rowH - 8)
+      ctx.lineTo(W - pad, y + rowH - 8)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+  })
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#b7a1a8'
+  ctx.font = cnFont(400, 19)
+  ctx.fillText(
+    `${currentAppName()} · ${report.rangeLabel} · 根据本地记录自动生成`,
+    W / 2,
+    H - 44,
+  )
+
+  return canvas.toDataURL('image/jpeg', 0.93)
+}
+
+async function exportWeeklyImage() {
+  const report = state.weeklyReport
+  if (!report) {
+    toast('先打开周报再导出')
+    return
+  }
+  openSheet(`
+    <div class="sheet-head">
+      <div><h2 class="sheet-title">导出周报</h2><p class="sheet-sub">正在生成周报图片…</p></div>
+      <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
+    </div>
+    <div class="sheet-body"><div class="loading">正在生成周报图片…</div></div>
+  `)
+  try {
+    const poster = await generateWeeklyPoster(report)
+    state.sharePoster = poster
+    state.shareRecipeName = `${currentAppName()}-周报-${report.start}-${report.end}`
+    openSheet(`
+      <div class="sheet-head">
+        <div><h2 class="sheet-title">周报图片</h2><p class="sheet-sub">${esc(report.periodLabel)} · ${esc(report.rangeLabel)}</p></div>
+        <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
+      </div>
+      <div class="sheet-body">
+        <img class="share-poster" src="${esc(poster)}" alt="周报图片" />
+        <p class="tiny" style="margin:8px 0 0;text-align:center">可以保存到相册，或直接分享</p>
+        <div class="action-row" style="margin-top:12px">
+          <button class="btn btn-soft" data-action="share-poster">${icon('share')} 分享</button>
+          <button class="btn btn-primary" data-action="save-poster">${icon('download')} 保存图片</button>
+        </div>
+      </div>
+    `)
+  } catch {
+    closeSheet()
+    toast('周报图片生成失败，请重试')
+  }
 }
 
 async function exportDayImage() {
@@ -2568,6 +2827,25 @@ async function openWeeklyReport() {
     const count = items.length
     const recordedDays = days.length
     const avg = recordedDays ? Math.round(total / recordedDays) : 0
+    const exerciseDays = days.filter((entry) => (entry.day.exercises || []).length).length
+    const exerciseMinutes = days.reduce(
+      (sumValue, entry) =>
+        sumValue +
+        (entry.day.exercises || []).reduce(
+          (entrySum, exercise) => entrySum + (Number(exercise.minutes) || 0),
+          0,
+        ),
+      0,
+    )
+    const exerciseKcal = days.reduce(
+      (sumValue, entry) =>
+        sumValue +
+        (entry.day.exercises || []).reduce(
+          (entrySum, exercise) => entrySum + (Number(exercise.kcal) || 0),
+          0,
+        ),
+      0,
+    )
     const maxDay = days.slice().sort((a, b) => b.total - a.total)[0] || null
     const maxItem = items.slice().sort((a, b) => summaryItemKcal(b) - summaryItemKcal(a))[0] || null
     const rangeLabel = `${shortDate(start)} - ${shortDate(end)}`
@@ -2583,6 +2861,9 @@ async function openWeeklyReport() {
                 ? `比目标低 ${goal - avg} kcal`
                 : '刚好贴着目标'
           }。`,
+          exerciseDays
+            ? `其中 ${exerciseDays} 天有运动，共 ${exerciseMinutes} 分钟，消耗 ${exerciseKcal} kcal。`
+            : '',
           maxDay ? `最“罪恶”的一天是 ${summaryLongDate(maxDay.date)}，当天 ${maxDay.total} kcal。` : '',
           maxItem
             ? `单样热量最高的是${MEAL_LABELS[maxItem.meal] || '加餐'}的「${maxItem.name}」，${summaryItemKcal(maxItem)} kcal。`
@@ -2608,6 +2889,28 @@ async function openWeeklyReport() {
       .slice(0, 3)
       .map((item) => stickerThumbMarkup(item))
       .join('')
+
+    state.weeklyReport = {
+      periodLabel,
+      rangeLabel,
+      start,
+      end,
+      goal,
+      weekDays,
+      items,
+      total,
+      count,
+      recordedDays,
+      avg,
+      exerciseDays,
+      exerciseMinutes,
+      exerciseKcal,
+      maxDay,
+      maxItem,
+      title,
+      body,
+      tip,
+    }
 
     openSheet(`
       <div class="sheet-head">
@@ -2655,12 +2958,25 @@ async function openWeeklyReport() {
                   .filter(Boolean)
                   .join('')
                 const weekday = '日一二三四五六'[parseDateKey(entry.date).getDay()]
+                const exercises = entry.day.exercises || []
+                const dayExerciseMinutes = exercises.reduce(
+                  (sumValue, exercise) => sumValue + (Number(exercise.minutes) || 0),
+                  0,
+                )
+                const dayExerciseKcal = exercises.reduce(
+                  (sumValue, exercise) => sumValue + (Number(exercise.kcal) || 0),
+                  0,
+                )
+                const exerciseText = exercises.length
+                  ? `运动：${exercises.map((exercise) => exercise.name).join('、')} · ${dayExerciseMinutes} 分钟${dayExerciseKcal ? ` · -${dayExerciseKcal} kcal` : ''}`
+                  : ''
                 return `<div class="weekly-day ${entry.has ? '' : 'is-empty'} ${entry.total > goal ? 'over' : ''}">
                   <div class="weekly-day-head">
                     <strong>${shortDate(entry.date)} 周${weekday}</strong>
                     <span>${entry.has ? `${entry.total} kcal · ${entry.day.meals.length} 项` : '没有记录'}</span>
                   </div>
                   ${mealLines ? `<div class="weekly-day-meals">${mealLines}</div>` : ''}
+                  ${exerciseText ? `<div class="weekly-day-exercise">${icon('dumbbell')}<span>${esc(exerciseText)}</span></div>` : ''}
                 </div>`
               })
               .join('')}
@@ -2673,6 +2989,7 @@ async function openWeeklyReport() {
 
           <p class="weekly-foot">根据本地记录自动生成 · ${rangeLabel}</p>
         </article>
+        <button class="btn btn-soft btn-block" style="margin-top:12px" data-action="weekly-export">${icon('download')} 导出周报图片</button>
       </div>
     `)
   } catch {
@@ -2721,7 +3038,13 @@ async function exportSelectedSummary() {
   `)
   try {
     const rangeLabel = summaryRangeLabel(state.summaryStart, state.summaryEnd)
-    const poster = await generateSelectionPoster(groups, rangeLabel, count, dates.size)
+    const rangeDays = Math.max(
+      1,
+      Math.round(
+        (parseDateKey(state.summaryEnd).getTime() - parseDateKey(state.summaryStart).getTime()) / 86400000,
+      ) + 1,
+    )
+    const poster = await generateSelectionPoster(groups, rangeLabel, count, dates.size, rangeDays)
     state.sharePoster = poster
     state.shareRecipeName = `${currentAppName()}-饮食记录-${state.summaryStart}-${state.summaryEnd}`
     openSheet(`
@@ -5892,6 +6215,20 @@ function rotateCrop() {
 }
 
 let brushState = null
+const brushMaskCache = new Map()
+
+function cachedBrushMask(source) {
+  return source ? brushMaskCache.get(source) || null : null
+}
+
+function rememberBrushMask(source, maskData) {
+  if (!source || !maskData?.mask) return
+  maskData.source = source
+  brushMaskCache.set(source, maskData)
+  while (brushMaskCache.size > 6) {
+    brushMaskCache.delete(brushMaskCache.keys().next().value)
+  }
+}
 
 function openBrushTool(maskData, options = {}) {
   const root = document.getElementById('brush-root')
@@ -5910,6 +6247,7 @@ function openBrushTool(maskData, options = {}) {
       <div class="brush-tools">
         <button class="chip" data-action="brush-mode" data-mode="keep">保留涂抹</button>
         <button class="chip active" data-action="brush-mode" data-mode="erase">擦除</button>
+        <button class="chip" data-action="brush-undo">${icon('rotate')} 撤销</button>
       </div>
       <label class="brush-size">笔刷大小
         <input id="brush-size" type="range" min="12" max="100" step="1" value="46" />
@@ -5936,21 +6274,14 @@ function openBrushTool(maskData, options = {}) {
     overlay.width = width
     overlay.height = height
     const overlayCtx = overlay.getContext('2d')
-    const overlayData = overlayCtx.createImageData(width, height)
     const alpha = new Uint8Array(width * height)
     for (let i = 0; i < alpha.length; i += 1) {
       alpha[i] = Math.max(0, Math.min(255, Number(maskData.mask[i]) || 0))
-      if (alpha[i] < 128) {
-        overlayData.data[i * 4] = 229
-        overlayData.data[i * 4 + 1] = 140
-        overlayData.data[i * 4 + 2] = 154
-        overlayData.data[i * 4 + 3] = 96
-      }
     }
-    overlayCtx.putImageData(overlayData, 0, 0)
     brushState = {
       image,
       preview: maskData.preview,
+      source: maskData.source || '',
       mask: alpha,
       width,
       height,
@@ -5964,9 +6295,11 @@ function openBrushTool(maskData, options = {}) {
       mode: 'erase',
       brushSize: 46,
       dragging: false,
+      history: [],
       token: options.token ?? state.photoToken,
       onDone: options.onDone || null,
     }
+    rememberBrushMask(brushState.source, brushState)
     bindBrushPointer(canvas)
     const size = document.getElementById('brush-size')
     if (size) {
@@ -5974,7 +6307,7 @@ function openBrushTool(maskData, options = {}) {
         if (brushState) brushState.brushSize = Math.max(12, Math.min(100, Number(size.value) || 46))
       })
     }
-    drawBrush()
+    refreshBrushOverlay()
   }
   image.onerror = () => {
     closeBrushTool()
@@ -5994,13 +6327,38 @@ function drawBrush() {
   ctx.drawImage(overlay, 0, 0, viewW, viewH)
 }
 
+function brushFalloff(distance, radius) {
+  const inner = radius * 0.62
+  if (distance <= inner) return 1
+  if (distance >= radius) return 0
+  const t = (radius - distance) / (radius - inner)
+  return t * t * (3 - 2 * t)
+}
+
+function refreshBrushOverlay() {
+  if (!brushState) return
+  const { mask, width, height, overlayCtx } = brushState
+  const overlayData = overlayCtx.createImageData(width, height)
+  for (let i = 0; i < mask.length; i += 1) {
+    const cover = 1 - mask[i] / 255
+    if (cover > 0.01) {
+      overlayData.data[i * 4] = 229
+      overlayData.data[i * 4 + 1] = 140
+      overlayData.data[i * 4 + 2] = 154
+      overlayData.data[i * 4 + 3] = Math.round(cover * 96)
+    }
+  }
+  overlayCtx.putImageData(overlayData, 0, 0)
+  drawBrush()
+}
+
 function paintBrush(clientX, clientY) {
   if (!brushState) return
   const { canvas, mask, width, height, overlayCtx, mode, brushSize } = brushState
   const rect = canvas.getBoundingClientRect()
   const x = ((clientX - rect.left) / Math.max(1, rect.width)) * width
   const y = ((clientY - rect.top) / Math.max(1, rect.height)) * height
-  const radius = brushSize / 2
+  const radius = Math.max(1, brushSize / 2)
   const minX = Math.max(0, Math.floor(x - radius))
   const maxX = Math.min(width - 1, Math.ceil(x + radius))
   const minY = Math.max(0, Math.floor(y - radius))
@@ -6010,19 +6368,31 @@ function paintBrush(clientX, clientY) {
     const dy = py - y
     for (let px = minX; px <= maxX; px += 1) {
       const dx = px - x
-      if (dx * dx + dy * dy <= radius * radius) {
-        mask[py * width + px] = keep ? 255 : 0
+      const distance = Math.sqrt(dx * dx + dy * dy)
+      if (distance > radius) continue
+      const coverage = brushFalloff(distance, radius)
+      const index = py * width + px
+      if (keep) {
+        mask[index] = Math.max(mask[index], Math.round(coverage * 255))
+      } else {
+        mask[index] = Math.min(mask[index], Math.round((1 - coverage) * 255))
       }
     }
   }
   overlayCtx.save()
+  const gradient = overlayCtx.createRadialGradient(x, y, 0, x, y, radius)
   if (keep) {
     overlayCtx.globalCompositeOperation = 'destination-out'
-    overlayCtx.fillStyle = '#000'
+    gradient.addColorStop(0, 'rgba(0,0,0,1)')
+    gradient.addColorStop(0.62, 'rgba(0,0,0,0.9)')
+    gradient.addColorStop(1, 'rgba(0,0,0,0)')
   } else {
     overlayCtx.globalCompositeOperation = 'source-over'
-    overlayCtx.fillStyle = 'rgba(229, 140, 154, 0.38)'
+    gradient.addColorStop(0, 'rgba(229,140,154,0.4)')
+    gradient.addColorStop(0.62, 'rgba(229,140,154,0.32)')
+    gradient.addColorStop(1, 'rgba(229,140,154,0)')
   }
+  overlayCtx.fillStyle = gradient
   overlayCtx.beginPath()
   overlayCtx.arc(x, y, radius, 0, Math.PI * 2)
   overlayCtx.fill()
@@ -6030,9 +6400,22 @@ function paintBrush(clientX, clientY) {
   drawBrush()
 }
 
+function undoBrush() {
+  if (!brushState) return
+  const snapshot = brushState.history.pop()
+  if (!snapshot) {
+    toast('没有可撤销的步骤')
+    return
+  }
+  brushState.mask.set(snapshot)
+  refreshBrushOverlay()
+}
+
 function bindBrushPointer(canvas) {
   canvas.addEventListener('pointerdown', (event) => {
     if (!brushState) return
+    brushState.history.push(Uint8Array.from(brushState.mask))
+    if (brushState.history.length > 24) brushState.history.shift()
     brushState.dragging = true
     canvas.setPointerCapture(event.pointerId)
     paintBrush(event.clientX, event.clientY)
@@ -6066,7 +6449,7 @@ function closeBrushTool() {
 
 async function confirmBrush() {
   if (!brushState) return
-  const { preview, mask, width, height, token, onDone } = brushState
+  const { preview, mask, width, height, token, onDone, source } = brushState
   closeBrushTool()
   openSheet(`
     <div class="sheet-head">
@@ -6084,6 +6467,7 @@ async function confirmBrush() {
       width,
       height,
       preview,
+      source,
     })
     return
   }
@@ -6097,7 +6481,9 @@ async function confirmBrush() {
       width,
       height,
       preview,
+      source,
     }
+    rememberBrushMask(source, state.pendingStickerMask)
   } else {
     state.pendingSharedPhotoSticker = ''
     state.pendingSharedPhotoMode = 'photo'
@@ -6112,7 +6498,10 @@ async function openPendingStickerBrush() {
   const source = state.pendingSharedPhotoOriginal
   if (!source) return
   const token = state.photoToken
-  let maskData = state.pendingStickerMask
+  let maskData = cachedBrushMask(source)
+  if (!maskData?.mask && state.pendingStickerMask?.source === source) {
+    maskData = state.pendingStickerMask
+  }
   if (!maskData?.mask) {
     toast('正在准备涂抹…')
     const auto = await makeFoodSticker(source)
@@ -6123,6 +6512,7 @@ async function openPendingStickerBrush() {
         width: auto.maskWidth,
         height: auto.maskHeight,
         preview: auto.preview,
+        source,
       }
     } else {
       maskData = await buildFallbackBrushData(source)
@@ -6131,6 +6521,7 @@ async function openPendingStickerBrush() {
       toast('这张图片读取失败，可以先用裁剪调整')
       return
     }
+    rememberBrushMask(source, maskData)
     state.pendingStickerMask = maskData
     if (!auto.ok) toast('自动抠图没成功，已打开手动涂抹模式')
   }
@@ -6186,6 +6577,7 @@ async function buildFallbackBrushData(source) {
     width,
     height,
     preview: previewCanvas.toDataURL('image/jpeg', 0.86),
+    source,
   }
 }
 
@@ -6234,6 +6626,11 @@ document.addEventListener('click', async (event) => {
     document.querySelectorAll('[data-action="brush-mode"]').forEach((button) => {
       button.classList.toggle('active', button.dataset.mode === brushState.mode)
     })
+    return
+  }
+
+  if (action === 'brush-undo') {
+    undoBrush()
     return
   }
 
@@ -6391,6 +6788,11 @@ document.addEventListener('click', async (event) => {
 
   if (action === 'weekly-report') {
     await openWeeklyReport()
+    return
+  }
+
+  if (action === 'weekly-export') {
+    await exportWeeklyImage()
     return
   }
 
@@ -6686,13 +7088,14 @@ document.addEventListener('click', async (event) => {
     const group = el.dataset.group
       ? el.dataset.group.split(',').filter(Boolean)
       : [String(item.id)]
-    state.pendingSharedPhotoOriginal = item.imageOriginal || currentImage
+    const source = item.imageOriginal || currentImage
+    state.pendingSharedPhotoOriginal = source
     state.pendingSharedPhotoSticker = item.imageSticker ? currentImage : ''
     state.pendingSharedPhotoMode = item.imageSticker ? 'sticker' : 'photo'
-    state.pendingSharedPhoto = item.imageSticker && item.image ? item.image : (item.imageOriginal || currentImage)
+    state.pendingSharedPhoto = item.imageSticker && item.image ? item.image : source
     state.pendingSharedPhotoItem = String(item.id)
     state.pendingSharedPhotoGroup = group
-    state.pendingStickerMask = null
+    if (state.pendingStickerMask?.source !== source) state.pendingStickerMask = null
     await openPendingStickerBrush()
     return
   }

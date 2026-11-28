@@ -671,7 +671,7 @@ export async function buildFoodSticker(src, mask, width, height) {
     ctx.drawImage(image, 0, 0, w, h)
     const alpha = new Float32Array(w * h)
     for (let i = 0; i < alpha.length; i += 1) alpha[i] = Math.max(0, Math.min(255, Number(mask[i]) || 0))
-    const smooth = boxBlur(alpha, w, h, 1)
+    const smooth = boxBlur(alpha, w, h, 2)
     const bounds = boundsOfAlpha(smooth, w, h)
     if (!bounds) return { ok: false, reason: 'empty-mask' }
     return { ok: true, dataUrl: buildSticker(canvas, smooth, w, h, bounds) }

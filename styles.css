@@ -647,10 +647,12 @@ img {
 }
 
 .copy-body {
+  overflow-x: hidden;
   padding-top: 2px;
 }
 
 .copy-day {
+  min-width: 0;
   margin-bottom: 14px;
 }
 
@@ -673,15 +675,18 @@ img {
 
 .copy-meal-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .copy-meal {
   display: flex;
+  min-width: 0;
   min-height: 84px;
   flex-direction: column;
   align-items: flex-start;
+  overflow: hidden;
   border-radius: 16px;
   background: #fbf4ec;
   padding: 10px 11px;
@@ -699,6 +704,7 @@ img {
 .copy-meal-top {
   display: flex;
   width: 100%;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -707,7 +713,15 @@ img {
   font-weight: 700;
 }
 
+.copy-meal-top > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .copy-meal-top em {
+  flex-shrink: 0;
   color: var(--primary-deep);
   font-size: 9px;
   font-style: normal;
@@ -716,21 +730,26 @@ img {
 
 .copy-meal-meta {
   display: block;
+  max-width: 100%;
   margin-top: 2px;
+  overflow: hidden;
   color: var(--muted);
   font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .copy-meal-names {
-  display: block;
+  display: -webkit-box;
   width: 100%;
+  max-width: 100%;
   margin-top: 4px;
   overflow: hidden;
   color: var(--faint);
   font-size: 9.5px;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .meal {
@@ -2296,6 +2315,7 @@ textarea.input {
 }
 
 .sheet-body {
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 0 18px 18px;
   -webkit-overflow-scrolling: touch;
@@ -2822,7 +2842,19 @@ textarea.input {
 }
 
 .brush-tools .chip {
+  min-width: 0;
   flex: 1;
+  justify-content: center;
+  padding: 0 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.brush-tools .chip svg,
+.brush-tools .chip .theme-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .brush-size {
@@ -4973,6 +5005,35 @@ body[data-theme="sakura"] #tabbar {
   font-size: 9.5px;
   font-style: normal;
   font-weight: 600;
+}
+
+.weekly-day-exercise {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: #fff3df;
+  padding: 3px 8px;
+  color: #a9784f;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.weekly-day-exercise span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weekly-day-exercise svg,
+.weekly-day-exercise .theme-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 
 .weekly-tip {
