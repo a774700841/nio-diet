@@ -4899,6 +4899,38 @@ body[data-theme="sakura"] #tabbar {
   font-weight: 700;
 }
 
+.weekly-weight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  border: 1px dashed #f0dcc2;
+  border-radius: 16px;
+  background: #fff;
+  padding: 10px 12px;
+}
+
+.weekly-weight span {
+  display: block;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.weekly-weight strong {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.weekly-weight small {
+  flex-shrink: 0;
+  color: var(--primary-deep);
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .weekly-days {
   margin-top: 16px;
   border-top: 1px dashed #f0dcc2;
@@ -5008,10 +5040,8 @@ body[data-theme="sakura"] #tabbar {
 }
 
 .weekly-day-exercise {
-  display: inline-flex;
+  display: inline-block;
   max-width: 100%;
-  align-items: center;
-  gap: 4px;
   margin-top: 5px;
   border-radius: 999px;
   background: #fff3df;
@@ -5020,20 +5050,7 @@ body[data-theme="sakura"] #tabbar {
   font-size: 9.5px;
   font-weight: 600;
   line-height: 1.4;
-}
-
-.weekly-day-exercise span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.weekly-day-exercise svg,
-.weekly-day-exercise .theme-icon {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
+  white-space: normal;
 }
 
 .weekly-tip {

@@ -1,19 +1,19 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <title>nio健康饮食</title>
+    <title>nio鍋ュ悍楗</title>
     <meta name="theme-color" content="#E58C9A" />
-    <meta name="description" content="记录每日三餐热量、运动、饮水和体重，收藏自己的菜谱。" />
+    <meta name="description" content="璁板綍姣忔棩涓夐鐑噺銆佽繍鍔ㄣ€侀ギ姘村拰浣撻噸锛屾敹钘忚嚜宸辩殑鑿滆氨銆? />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="nio健康饮食" />
+    <meta name="apple-mobile-web-app-title" content="nio鍋ュ悍楗" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=3.43" />
+    <link rel="stylesheet" href="./styles.css?v=3.44" />
   </head>
   <body data-theme="cream">
     <div id="app">
@@ -32,15 +32,16 @@
         var el = document.getElementById('boot-error')
         if (!el) return
         el.style.display = 'block'
-        el.textContent = '启动失败：' + message
+        el.textContent = '鍚姩澶辫触锛? + message
       }
       window.addEventListener('error', function (event) {
-        showBootError(event.message || String(event.error || '未知错误'))
+        showBootError(event.message || String(event.error || '鏈煡閿欒'))
       })
       window.addEventListener('unhandledrejection', function (event) {
-        showBootError(String((event.reason && event.reason.message) || event.reason || '未知错误'))
+        showBootError(String((event.reason && event.reason.message) || event.reason || '鏈煡閿欒'))
       })
     </script>
-    <script type="module" src="./app.js?v=3.43"></script>
+    <script src="./assets/vendor/html2canvas.min.js?v=3.44"></script>
+    <script type="module" src="./app.js?v=3.44"></script>
   </body>
 </html>

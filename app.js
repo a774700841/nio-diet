@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.43'
+} from './data.js?v=3.44'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.43'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.43'
+} from './db.js?v=3.44'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.44'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -30,7 +30,7 @@ function poopTypeInfo(key) {
   return POOP_TYPES.find((item) => item.key === key) || POOP_TYPES[0]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.43'
+const APP_VERSION = '3.44'
 
 const state = {
   tab: 'today',
@@ -2349,6 +2349,9 @@ async function generateWeeklyPoster(report) {
       `运动：${report.exerciseDays} 天 · ${report.exerciseMinutes} 分钟 · 消耗 ${report.exerciseKcal} kcal`,
     )
   }
+  if (report.firstWeight) {
+    summaryLines.push(`体重：${report.weightRangeLabel} · ${report.weightNote}`)
+  }
   summaryLines.forEach((line) => {
     ctx.fillText(posterFitText(ctx, line, W - pad * 2), pad, summaryY)
     summaryY += 34
@@ -2448,21 +2451,106 @@ async function generateWeeklyPoster(report) {
   return canvas.toDataURL('image/jpeg', 0.93)
 }
 
+async function captureWeeklyCardImage(card, report) {
+  if (!card) return generateWeeklyPoster(report)
+  if (!window.html2canvas) return generateWeeklyPoster(report)
+  const waitForImages = (root) =>
+    Promise.all(
+      [...root.querySelectorAll('img')].map((img) =>
+        img.complete && img.naturalWidth
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              img.onload = resolve
+              img.onerror = resolve
+              window.setTimeout(resolve, 2500)
+            }),
+      ),
+    )
+  await waitForImages(card)
+
+  const width = Math.max(280, Math.round(card.getBoundingClientRect().width))
+  const clone = card.cloneNode(true)
+  clone.style.width = `${width}px`
+  clone.style.maxWidth = 'none'
+  clone.style.margin = '0'
+  clone.style.position = 'fixed'
+  clone.style.left = '-20000px'
+  clone.style.top = '0'
+  clone.style.zIndex = '-1'
+  clone.style.background = '#fffaf4'
+  clone.querySelectorAll('img').forEach((img) => {
+    img.loading = 'eager'
+  })
+  clone
+    .querySelectorAll(
+      '.weekly-kicker,.weekly-line,.weekly-highlight span,.weekly-highlight strong,.weekly-highlight small,.weekly-weight span,.weekly-weight strong,.weekly-weight small,.weekly-days-head h4,.weekly-days-head span,.weekly-day-head strong,.weekly-day-head span,.weekly-day-meal,.weekly-day-meal b,.weekly-day-meal > span,.weekly-day-meal em,.weekly-day-exercise,.weekly-day-exercise span,.weekly-tip span,.weekly-tip p,.weekly-foot',
+    )
+    .forEach((element) => {
+      element.style.lineHeight = '1.5'
+    })
+  clone
+    .querySelectorAll('.weekly-highlight strong, .weekly-day-meal > span, .weekly-day-exercise span')
+    .forEach((element) => {
+      element.style.overflow = 'visible'
+      element.style.textOverflow = 'clip'
+      element.style.whiteSpace = 'normal'
+      element.style.height = 'auto'
+    })
+  document.body.appendChild(clone)
+  let cardCanvas
+  try {
+    await waitForImages(clone)
+    cardCanvas = await window.html2canvas(clone, {
+      backgroundColor: '#fffaf4',
+      scale: 3,
+      useCORS: true,
+      logging: false,
+      width: clone.offsetWidth,
+      height: clone.offsetHeight,
+      windowWidth: Math.max(document.documentElement.clientWidth, clone.offsetWidth),
+      windowHeight: Math.max(document.documentElement.clientHeight, clone.offsetHeight + 160),
+    })
+  } finally {
+    clone.remove()
+  }
+
+  const scale = 3
+  const side = Math.round(20 * scale)
+  const headerH = Math.round(86 * scale)
+  const final = document.createElement('canvas')
+  final.width = cardCanvas.width + side * 2
+  final.height = headerH + cardCanvas.height + Math.round(18 * scale)
+  const ctx = final.getContext('2d')
+  const cnFont = (weight, size) =>
+    `${weight} ${size}px "Yuanti SC", "Hannotate SC", "幼圆", "YouYuan", "PingFang SC", "Microsoft YaHei", sans-serif`
+  ctx.fillStyle = '#fffaf4'
+  ctx.fillRect(0, 0, final.width, final.height)
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#4f3b42'
+  ctx.font = cnFont(800, 28 * scale)
+  ctx.fillText('周报', side, 40 * scale)
+  ctx.fillStyle = '#8c737b'
+  ctx.font = cnFont(400, 13 * scale)
+  ctx.fillText(`${report.periodLabel} · ${report.rangeLabel}`, side, 66 * scale)
+  ctx.drawImage(cardCanvas, side, headerH)
+  return final.toDataURL('image/jpeg', 0.95)
+}
+
 async function exportWeeklyImage() {
   const report = state.weeklyReport
   if (!report) {
     toast('先打开周报再导出')
     return
   }
-  openSheet(`
-    <div class="sheet-head">
-      <div><h2 class="sheet-title">导出周报</h2><p class="sheet-sub">正在生成周报图片…</p></div>
-      <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
-    </div>
-    <div class="sheet-body"><div class="loading">正在生成周报图片…</div></div>
-  `)
+  const card = document.querySelector('.weekly-card')
+  toast('正在生成周报图片…')
   try {
-    const poster = await generateWeeklyPoster(report)
+    let poster
+    try {
+      poster = await captureWeeklyCardImage(card, report)
+    } catch {
+      poster = await generateWeeklyPoster(report)
+    }
     state.sharePoster = poster
     state.shareRecipeName = `${currentAppName()}-周报-${report.start}-${report.end}`
     openSheet(`
@@ -2472,7 +2560,7 @@ async function exportWeeklyImage() {
       </div>
       <div class="sheet-body">
         <img class="share-poster" src="${esc(poster)}" alt="周报图片" />
-        <p class="tiny" style="margin:8px 0 0;text-align:center">可以保存到相册，或直接分享</p>
+        <p class="tiny" style="margin:8px 0 0;text-align:center">点保存会弹出分享菜单，选择「存储图像」；如果没有反应，长按下方图片保存</p>
         <div class="action-row" style="margin-top:12px">
           <button class="btn btn-soft" data-action="share-poster">${icon('share')} 分享</button>
           <button class="btn btn-primary" data-action="save-poster">${icon('download')} 保存图片</button>
@@ -2849,6 +2937,35 @@ async function openWeeklyReport() {
     const maxDay = days.slice().sort((a, b) => b.total - a.total)[0] || null
     const maxItem = items.slice().sort((a, b) => summaryItemKcal(b) - summaryItemKcal(a))[0] || null
     const rangeLabel = `${shortDate(start)} - ${shortDate(end)}`
+    const weightPoints = weekDays
+      .map((weekDay) => ({ date: weekDay.date, kg: analysisWeight(weekDay.day) }))
+      .filter((point) => point.kg > 0)
+    const firstWeight = weightPoints[0] || null
+    const lastWeight = weightPoints[weightPoints.length - 1] || null
+    const firstJin = firstWeight ? kgToJin(firstWeight.kg) : null
+    const lastJin = lastWeight ? kgToJin(lastWeight.kg) : null
+    const weightChangeJin =
+      firstWeight && lastWeight
+        ? Math.round((firstWeight.kg - lastWeight.kg) * 2 * 10) / 10
+        : null
+    const weightChangeText =
+      weightChangeJin === null
+        ? ''
+        : weightChangeJin > 0
+          ? `瘦了 ${weightChangeJin} 斤`
+          : weightChangeJin < 0
+            ? `胖了 ${Math.abs(weightChangeJin)} 斤`
+            : '体重持平'
+    const weightRangeLabel = firstWeight
+      ? lastWeight
+        ? `${firstJin} 斤 → ${lastJin} 斤`
+        : `${firstJin} 斤`
+      : '没有记录'
+    const weightNote = firstWeight
+      ? lastWeight
+        ? weightChangeText
+        : '再记一次就能看变化'
+      : '记录早晨体重后显示'
 
     const title = maxItem ? `这周的热量担当是「${maxItem.name}」` : '这周还没有记录'
     const body = count
@@ -2864,6 +2981,11 @@ async function openWeeklyReport() {
           exerciseDays
             ? `其中 ${exerciseDays} 天有运动，共 ${exerciseMinutes} 分钟，消耗 ${exerciseKcal} kcal。`
             : '',
+          firstWeight && lastWeight
+            ? `体重从 ${firstJin} 斤到 ${lastJin} 斤，${weightChangeText}。`
+            : firstWeight
+              ? `本周记录体重 ${firstJin} 斤。`
+              : '',
           maxDay ? `最“罪恶”的一天是 ${summaryLongDate(maxDay.date)}，当天 ${maxDay.total} kcal。` : '',
           maxItem
             ? `单样热量最高的是${MEAL_LABELS[maxItem.meal] || '加餐'}的「${maxItem.name}」，${summaryItemKcal(maxItem)} kcal。`
@@ -2905,6 +3027,14 @@ async function openWeeklyReport() {
       exerciseDays,
       exerciseMinutes,
       exerciseKcal,
+      firstWeight,
+      lastWeight,
+      firstJin,
+      lastJin,
+      weightChangeJin,
+      weightChangeText,
+      weightRangeLabel,
+      weightNote,
       maxDay,
       maxItem,
       title,
@@ -2944,6 +3074,14 @@ async function openWeeklyReport() {
             </div>
           </div>
 
+          <div class="weekly-weight">
+            <div>
+              <span>本周体重</span>
+              <strong>${esc(weightRangeLabel)}</strong>
+            </div>
+            <small>${esc(weightNote)}</small>
+          </div>
+
           <div class="weekly-days">
             <div class="weekly-days-head"><h4>每日记录</h4><span>${rangeLabel}</span></div>
             ${weekDays
@@ -2976,7 +3114,7 @@ async function openWeeklyReport() {
                     <span>${entry.has ? `${entry.total} kcal · ${entry.day.meals.length} 项` : '没有记录'}</span>
                   </div>
                   ${mealLines ? `<div class="weekly-day-meals">${mealLines}</div>` : ''}
-                  ${exerciseText ? `<div class="weekly-day-exercise">${icon('dumbbell')}<span>${esc(exerciseText)}</span></div>` : ''}
+                  ${exerciseText ? `<div class="weekly-day-exercise">${esc(exerciseText)}</div>` : ''}
                 </div>`
               })
               .join('')}
@@ -4708,35 +4846,72 @@ async function openShareRecipe(id) {
   }
 }
 
-function saveRecipePoster() {
-  if (!state.sharePoster) return
-  const link = document.createElement('a')
-  link.href = state.sharePoster
-  link.download = `${state.shareRecipeName || 'recipe'}.jpg`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  toast('图片已保存')
+function posterDataUrlToBlob(dataUrl) {
+  const [head, body] = String(dataUrl).split(',')
+  const mime = /data:([^;]+)/.exec(head)?.[1] || 'image/jpeg'
+  const binary = atob(body || '')
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return new Blob([bytes], { type: mime })
 }
 
-async function shareRecipePoster() {
-  if (!state.sharePoster) return
+function posterFileFromDataUrl(dataUrl, name) {
+  const blob = posterDataUrlToBlob(dataUrl)
+  const ext = blob.type.includes('png') ? 'png' : 'jpg'
+  return {
+    blob,
+    file: new File([blob], `${name || 'recipe'}.${ext}`, { type: blob.type || 'image/jpeg' }),
+  }
+}
+
+function fallbackSavePoster(blob, fileName) {
+  const url = URL.createObjectURL(blob)
+  const opened = window.open(url, '_blank')
+  if (!opened) {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    link.target = '_blank'
+    link.rel = 'noopener'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+  toast('已打开图片，长按图片即可保存到相册')
+}
+
+function sharePosterFile(name, blob, file) {
   try {
-    const blob = await (await fetch(state.sharePoster)).blob()
-    const file = new File([blob], `${state.shareRecipeName || 'recipe'}.jpg`, {
-      type: 'image/jpeg',
+    const result = navigator.share({
+      files: [file],
+      title: name,
+      text: `${name} · 来自${currentAppName()}`,
     })
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({
-        files: [file],
-        title: state.shareRecipeName,
-        text: `${state.shareRecipeName} · 来自${currentAppName()}`,
+    if (result?.catch) {
+      result.catch((error) => {
+        if (error?.name !== 'AbortError') fallbackSavePoster(blob, file.name)
       })
-      return
     }
   } catch {
-    /* fall back to download */
+    fallbackSavePoster(blob, file.name)
   }
+}
+
+function saveRecipePoster() {
+  if (!state.sharePoster) return
+  const name = state.shareRecipeName || 'recipe'
+  const { blob, file } = posterFileFromDataUrl(state.sharePoster, name)
+  if (navigator.share) {
+    sharePosterFile(name, blob, file)
+    return
+  }
+  fallbackSavePoster(blob, file.name)
+}
+
+function shareRecipePoster() {
   saveRecipePoster()
 }
 
