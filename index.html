@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>nio健康饮食</title>
+    <meta name="theme-color" content="#E58C9A" />
+    <meta name="description" content="记录每日三餐热量、运动、饮水和体重，收藏自己的菜谱。" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="nio健康饮食" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./styles.css?v=3.42" />
+  </head>
+  <body data-theme="cream">
+    <div id="app">
+      <header id="topbar"></header>
+      <main id="view"></main>
+      <nav id="tabbar"></nav>
+    </div>
+    <div id="modal-root"></div>
+    <div id="crop-root"></div>
+    <div id="brush-root"></div>
+    <div id="confirm-root"></div>
+    <div id="toast" class="toast" role="status"></div>
+    <div id="boot-error" style="display:none;margin:20px;padding:16px;border-radius:14px;background:#fff1f2;color:#be123c;font-size:13px;white-space:pre-wrap"></div>
+    <script>
+      function showBootError(message) {
+        var el = document.getElementById('boot-error')
+        if (!el) return
+        el.style.display = 'block'
+        el.textContent = '启动失败：' + message
+      }
+      window.addEventListener('error', function (event) {
+        showBootError(event.message || String(event.error || '未知错误'))
+      })
+      window.addEventListener('unhandledrejection', function (event) {
+        showBootError(String((event.reason && event.reason.message) || event.reason || '未知错误'))
+      })
+    </script>
+    <script type="module" src="./app.js?v=3.42"></script>
+  </body>
+</html>
