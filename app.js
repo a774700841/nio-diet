@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.47'
+} from './data.js?v=3.49'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.47'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.47'
+} from './db.js?v=3.49'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.49'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,12 +41,13 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.47'
+const APP_VERSION = '3.49'
 
 const state = {
   tab: 'today',
   summaryOpen: false,
   summaryView: 'timeline',
+  summaryReturnView: 'timeline',
   summaryStart: '',
   summaryEnd: '',
   summaryDays: [],
@@ -943,6 +944,9 @@ function render() {
   if (state.summaryOpen) {
     if (state.summaryView === 'day') {
       view.innerHTML = renderDaySummary()
+    } else if (state.summaryView === 'calendar') {
+      view.innerHTML = '<div class="loading">正在整理日历…</div>'
+      showSummaryCalendar()
     } else {
       view.innerHTML = '<div class="loading">正在整理饮食记录…</div>'
       showSummaryTimeline()
@@ -2979,6 +2983,99 @@ async function showSummaryTimeline() {
   if (view) view.innerHTML = renderTimeline(days)
 }
 
+function summaryModeToggle() {
+  const calendar = state.summaryView === 'calendar'
+  return `<div class="summary-mode-toggle">
+    <button class="${calendar ? '' : 'active'}" data-action="summary-mode" data-mode="timeline">列表</button>
+    <button class="${calendar ? 'active' : ''}" data-action="summary-mode" data-mode="calendar">日历</button>
+  </div>`
+}
+
+async function showSummaryCalendar() {
+  const token = ++state.summaryToken
+  let year = Number(state.summaryCalYear) || parseDateKey(todayKey()).getFullYear()
+  let month = Number.isInteger(state.summaryCalMonth) ? state.summaryCalMonth : parseDateKey(todayKey()).getMonth()
+  if (month < 0 || month > 11) month = parseDateKey(todayKey()).getMonth()
+  state.summaryCalYear = year
+  state.summaryCalMonth = month
+  const start = dateKey(new Date(year, month, 1))
+  const end = dateKey(new Date(year, month + 1, 0))
+  const days = await loadSummaryDays(start, end)
+  if (token !== state.summaryToken || !state.summaryOpen || state.summaryView !== 'calendar') return
+  state.summaryDays = days
+  const view = document.getElementById('view')
+  if (view) view.innerHTML = renderSummaryCalendar(days, year, month)
+}
+
+function summaryCalendarImages(entry) {
+  const seen = new Set()
+  const images = []
+  for (const meal of MEALS) {
+    for (const item of entry.day.meals.filter((mealItem) => mealItem.meal === meal.key)) {
+      const src = summaryItemImage(item)
+      if (!src || seen.has(src)) continue
+      seen.add(src)
+      images.push({ src, cutout: summaryItemIsSticker(item) })
+    }
+  }
+  return images
+}
+
+function renderSummaryCalendar(days, year, month) {
+  const entryMap = new Map(days.map((entry) => [entry.date, entry]))
+  const first = new Date(year, month, 1)
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const leading = (first.getDay() + 6) % 7
+  const trailing = (7 - ((leading + daysInMonth) % 7)) % 7
+  const today = todayKey()
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`
+  const cells = []
+
+  for (let index = 0; index < leading; index += 1) {
+    cells.push('<span class="summary-cal-cell is-blank"></span>')
+  }
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const key = `${monthKey}-${String(day).padStart(2, '0')}`
+    const entry = entryMap.get(key)
+    const images = entry ? summaryCalendarImages(entry) : []
+    const future = key > today
+    const isToday = key === today
+    cells.push(`<button type="button" class="summary-cal-cell ${entry ? 'has-entry' : 'is-empty'} ${future ? 'is-future' : ''} ${isToday ? 'is-today' : ''}" data-action="summary-calendar-day" data-date="${key}" ${future ? 'disabled' : ''}>
+      <span class="summary-cal-date">${day}${isToday ? '<em>今</em>' : ''}</span>
+      <span class="summary-cal-photos">${images
+        .map(
+          (image) =>
+            `<img class="summary-cal-photo ${image.cutout ? 'cutout' : ''}" src="${esc(image.src)}" alt="" loading="lazy" />`,
+        )
+        .join('')}</span>
+      ${entry && !images.length ? `<span class="summary-cal-note">${entry.total} kcal</span>` : ''}
+    </button>`)
+  }
+  for (let index = 0; index < trailing; index += 1) {
+    cells.push('<span class="summary-cal-cell is-blank"></span>')
+  }
+
+  return `<div class="summary-page summary-calendar-page">
+    <header class="summary-head">
+      <button class="summary-back" data-action="close-summary" aria-label="返回今日">${icon('left')}</button>
+      <div class="summary-title"><p>饮食记录</p><h1>今日汇总</h1></div>
+      <div class="summary-actions">
+        <button class="summary-week-btn" data-action="weekly-report">周报</button>
+      </div>
+    </header>
+    <div class="summary-range">
+      <button class="range-btn" data-action="summary-calendar-prev" aria-label="上个月">${icon('left')}</button>
+      <button class="range-mid" data-action="summary-calendar-today">${year}年${month + 1}月</button>
+      <button class="range-btn" data-action="summary-calendar-next" aria-label="下个月">${icon('right')}</button>
+    </div>
+    ${summaryModeToggle()}
+    <div class="summary-calendar-card">
+      <div class="summary-cal-week">${['一', '二', '三', '四', '五', '六', '日'].map((label) => `<span>周${label}</span>`).join('')}</div>
+      <div class="summary-cal-grid">${cells.join('')}</div>
+    </div>
+  </div>`
+}
+
 function renderTimeline(days) {
   const goal = Number(state.settings.kcalGoal) || DEFAULT_SETTINGS.kcalGoal
   const selecting = state.summarySelecting
@@ -3072,6 +3169,7 @@ function renderTimeline(days) {
       <button class="range-mid" data-action="summary-filter">${summaryRangeLabel(state.summaryStart, state.summaryEnd)}</button>
       <button class="range-btn" data-action="summary-range-shift" data-dir="1" aria-label="往后" ${canForward ? '' : 'disabled'}>${icon('right')}</button>
     </div>
+    ${summaryModeToggle()}
 
     ${cards || empty}
     ${bar}
@@ -5539,13 +5637,12 @@ async function saveCustomFood() {
     toast('请填写大于 0 的热量')
     return
   }
+  const isHidden = state.hiddenFoods.includes(name)
   const duplicateCustom = state.customFoods.some(
-    (item) => item.name === name && item.name !== originalName,
+    (item) => item.name === name && item.name !== originalName && !isHidden,
   )
   const duplicateBuiltIn =
-    FOODS.some((item) => item.name === name) &&
-    !state.hiddenFoods.includes(name) &&
-    name !== originalName
+    FOODS.some((item) => item.name === name) && !isHidden && name !== originalName
   if (duplicateCustom || duplicateBuiltIn) {
     toast('已经有同名食物了')
     return
@@ -7225,6 +7322,7 @@ document.addEventListener('click', async (event) => {
   if (action === 'open-summary') {
     state.summaryOpen = true
     state.summaryView = 'timeline'
+    state.summaryReturnView = 'timeline'
     state.summaryStart = shiftDate(todayKey(), -6)
     state.summaryEnd = todayKey()
     state.summarySelecting = false
@@ -7238,7 +7336,7 @@ document.addEventListener('click', async (event) => {
 
   if (action === 'close-summary') {
     if (state.summaryView === 'day') {
-      state.summaryView = 'timeline'
+      state.summaryView = state.summaryReturnView === 'calendar' ? 'calendar' : 'timeline'
       state.summarySelecting = false
       state.summarySelected = []
       render()
@@ -7255,6 +7353,7 @@ document.addEventListener('click', async (event) => {
     if (!state.summarySelecting) {
       const date = el.dataset.date
       if (!date) return
+      state.summaryReturnView = 'timeline'
       await setDate(date)
       state.summaryView = 'day'
       render()
@@ -7289,6 +7388,62 @@ document.addEventListener('click', async (event) => {
       }
     }
     updateSummarySelectionUI()
+    return
+  }
+
+  if (action === 'summary-mode') {
+    const mode = el.dataset.mode === 'calendar' ? 'calendar' : 'timeline'
+    if (mode === 'calendar') {
+      const anchor = parseDateKey(state.summaryEnd || todayKey())
+      state.summaryCalYear = anchor.getFullYear()
+      state.summaryCalMonth = anchor.getMonth()
+    }
+    state.summaryView = mode
+    state.summarySelecting = false
+    state.summarySelected = []
+    state.summaryToken += 1
+    render()
+    window.scrollTo(0, 0)
+    return
+  }
+
+  if (action === 'summary-calendar-prev' || action === 'summary-calendar-next') {
+    let year = Number(state.summaryCalYear) || parseDateKey(todayKey()).getFullYear()
+    let month = Number.isInteger(state.summaryCalMonth) ? state.summaryCalMonth : parseDateKey(todayKey()).getMonth()
+    month += action === 'summary-calendar-next' ? 1 : -1
+    if (month < 0) {
+      month = 11
+      year -= 1
+    } else if (month > 11) {
+      month = 0
+      year += 1
+    }
+    state.summaryCalYear = year
+    state.summaryCalMonth = month
+    state.summaryToken += 1
+    render()
+    window.scrollTo(0, 0)
+    return
+  }
+
+  if (action === 'summary-calendar-today') {
+    const now = parseDateKey(todayKey())
+    state.summaryCalYear = now.getFullYear()
+    state.summaryCalMonth = now.getMonth()
+    state.summaryToken += 1
+    render()
+    window.scrollTo(0, 0)
+    return
+  }
+
+  if (action === 'summary-calendar-day') {
+    const date = el.dataset.date
+    if (!date || date > todayKey()) return
+    state.summaryReturnView = 'calendar'
+    await setDate(date)
+    state.summaryView = 'day'
+    render()
+    window.scrollTo(0, 0)
     return
   }
 
