@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.44'
+} from './data.js?v=3.45'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.44'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.44'
+} from './db.js?v=3.45'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.45'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -30,7 +30,7 @@ function poopTypeInfo(key) {
   return POOP_TYPES.find((item) => item.key === key) || POOP_TYPES[0]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.44'
+const APP_VERSION = '3.45'
 
 const state = {
   tab: 'today',
@@ -173,6 +173,185 @@ const INK_THEME_ICONS = {
   cake: './assets/theme-ink/icon-recipes.png',
 }
 
+const YIDIAN_THEME_ICONS = {
+  home: './assets/theme-yidian/icon-home.png',
+  trends: './assets/theme-yidian/icon-coffee.png',
+  recipes: './assets/theme-yidian/icon-recipes.png',
+  settings: './assets/theme-yidian/icon-settings.png',
+  record: './assets/theme-yidian/icon-cake.png',
+  summary: './assets/theme-yidian/icon-summary.png',
+  sun: './assets/theme-yidian/icon-bread.png',
+  bowl: './assets/theme-yidian/icon-cake.png',
+  moon: './assets/theme-yidian/icon-coffee.png',
+  cookie: './assets/theme-yidian/icon-bread.png',
+  rice: './assets/theme-yidian/icon-bread.png',
+  dumbbell: './assets/theme-yidian/icon-cat.png',
+  target: './assets/theme-yidian/icon-cat.png',
+  flame: './assets/theme-yidian/icon-coffee.png',
+  shuffle: './assets/theme-yidian/icon-cat.png',
+  all: './assets/theme-yidian/icon-settings.png',
+  meat: './assets/theme-yidian/icon-cake.png',
+  leaf: './assets/theme-yidian/icon-bread.png',
+  soup: './assets/theme-yidian/icon-coffee.png',
+  drink: './assets/theme-yidian/icon-coffee.png',
+  cake: './assets/theme-yidian/icon-cake.png',
+}
+
+const MINIS_THEME_ICONS = {
+  home: './assets/theme-minis/icon-bear.png',
+  trends: './assets/theme-minis/icon-cake.png',
+  recipes: './assets/theme-minis/icon-bread.png',
+  settings: './assets/theme-minis/icon-bear.png',
+  record: './assets/theme-minis/icon-cake.png',
+  summary: './assets/theme-minis/icon-cutlery.png',
+  sun: './assets/theme-minis/icon-bread.png',
+  bowl: './assets/theme-minis/icon-cake.png',
+  moon: './assets/theme-minis/icon-cake.png',
+  cookie: './assets/theme-minis/icon-bread.png',
+  rice: './assets/theme-minis/icon-bread.png',
+  dumbbell: './assets/theme-minis/icon-bear.png',
+  target: './assets/theme-minis/icon-bear.png',
+  flame: './assets/theme-minis/icon-cake.png',
+  shuffle: './assets/theme-minis/icon-bear.png',
+  all: './assets/theme-minis/icon-bear.png',
+  meat: './assets/theme-minis/icon-cutlery.png',
+  leaf: './assets/theme-minis/icon-bread.png',
+  soup: './assets/theme-minis/icon-cake.png',
+  drink: './assets/theme-minis/icon-cake.png',
+  cake: './assets/theme-minis/icon-cake.png',
+}
+
+const STARPET_THEME_ICONS = {
+  home: './assets/theme-starpet/icon-dog.png',
+  trends: './assets/theme-starpet/icon-spoon.png',
+  recipes: './assets/theme-starpet/icon-cake.png',
+  settings: './assets/theme-starpet/icon-dog.png',
+  record: './assets/theme-starpet/icon-cupcake.png',
+  summary: './assets/theme-starpet/icon-cookie.png',
+  sun: './assets/theme-starpet/icon-cupcake.png',
+  bowl: './assets/theme-starpet/icon-cookie.png',
+  moon: './assets/theme-starpet/icon-cake.png',
+  cookie: './assets/theme-starpet/icon-cookie.png',
+  rice: './assets/theme-starpet/icon-cake.png',
+  dumbbell: './assets/theme-starpet/icon-dog.png',
+  target: './assets/theme-starpet/icon-dog.png',
+  flame: './assets/theme-starpet/icon-cake.png',
+  shuffle: './assets/theme-starpet/icon-dog.png',
+  all: './assets/theme-starpet/icon-dog.png',
+  meat: './assets/theme-starpet/icon-cookie.png',
+  leaf: './assets/theme-starpet/icon-cupcake.png',
+  soup: './assets/theme-starpet/icon-cake.png',
+  drink: './assets/theme-starpet/icon-cupcake.png',
+  cake: './assets/theme-starpet/icon-cake.png',
+}
+
+const BREADBUNNY_THEME_ICONS = {
+  home: './assets/theme-breadbunny/icon-bunny.png',
+  trends: './assets/theme-breadbunny/icon-milk.png',
+  recipes: './assets/theme-breadbunny/icon-bread.png',
+  settings: './assets/theme-breadbunny/icon-bunny.png',
+  record: './assets/theme-breadbunny/icon-bread.png',
+  summary: './assets/theme-breadbunny/icon-board.png',
+  sun: './assets/theme-breadbunny/icon-bread.png',
+  bowl: './assets/theme-breadbunny/icon-board.png',
+  moon: './assets/theme-breadbunny/icon-milk.png',
+  cookie: './assets/theme-breadbunny/icon-bread.png',
+  rice: './assets/theme-breadbunny/icon-bread.png',
+  dumbbell: './assets/theme-breadbunny/icon-bunny.png',
+  target: './assets/theme-breadbunny/icon-bunny.png',
+  flame: './assets/theme-breadbunny/icon-bread.png',
+  shuffle: './assets/theme-breadbunny/icon-bunny.png',
+  all: './assets/theme-breadbunny/icon-bunny.png',
+  meat: './assets/theme-breadbunny/icon-board.png',
+  leaf: './assets/theme-breadbunny/icon-bread.png',
+  soup: './assets/theme-breadbunny/icon-milk.png',
+  drink: './assets/theme-breadbunny/icon-milk.png',
+  cake: './assets/theme-breadbunny/icon-bread.png',
+}
+
+const GUAPU_THEME_ICONS = {
+  home: './assets/theme-guapu/icon-white-dog.png',
+  trends: './assets/theme-guapu/icon-machine.png',
+  recipes: './assets/theme-guapu/icon-bear.png',
+  settings: './assets/theme-guapu/icon-white-dog.png',
+  record: './assets/theme-guapu/icon-scissors.png',
+  summary: './assets/theme-guapu/icon-machine.png',
+  sun: './assets/theme-guapu/icon-scissors.png',
+  bowl: './assets/theme-guapu/icon-bear.png',
+  moon: './assets/theme-guapu/icon-spool.png',
+  cookie: './assets/theme-guapu/icon-scissors.png',
+  rice: './assets/theme-guapu/icon-bear.png',
+  dumbbell: './assets/theme-guapu/icon-machine.png',
+  target: './assets/theme-guapu/icon-white-dog.png',
+  flame: './assets/theme-guapu/icon-machine.png',
+  shuffle: './assets/theme-guapu/icon-white-dog.png',
+  all: './assets/theme-guapu/icon-white-dog.png',
+  meat: './assets/theme-guapu/icon-bear.png',
+  leaf: './assets/theme-guapu/icon-scissors.png',
+  soup: './assets/theme-guapu/icon-spool.png',
+  drink: './assets/theme-guapu/icon-spool.png',
+  cake: './assets/theme-guapu/icon-bear.png',
+}
+
+const LIANGPI_THEME_ICONS = {
+  home: './assets/theme-liangpi/icon-eating.png',
+  trends: './assets/theme-liangpi/icon-lying.png',
+  recipes: './assets/theme-liangpi/icon-bowl.png',
+  settings: './assets/theme-liangpi/icon-logo.png',
+  record: './assets/theme-liangpi/icon-eating.png',
+  summary: './assets/theme-liangpi/icon-dough.png',
+  sun: './assets/theme-liangpi/icon-eating.png',
+  bowl: './assets/theme-liangpi/icon-bowl.png',
+  moon: './assets/theme-liangpi/icon-lying.png',
+  cookie: './assets/theme-liangpi/icon-pancake.png',
+  rice: './assets/theme-liangpi/icon-pancake.png',
+  dumbbell: './assets/theme-liangpi/icon-lying.png',
+  target: './assets/theme-liangpi/icon-logo.png',
+  flame: './assets/theme-liangpi/icon-bowl.png',
+  shuffle: './assets/theme-liangpi/icon-eating.png',
+  all: './assets/theme-liangpi/icon-logo.png',
+  meat: './assets/theme-liangpi/icon-bowl.png',
+  leaf: './assets/theme-liangpi/icon-dough.png',
+  soup: './assets/theme-liangpi/icon-bowl.png',
+  drink: './assets/theme-liangpi/icon-bowl.png',
+  cake: './assets/theme-liangpi/icon-pancake.png',
+}
+
+const NIMI_THEME_ICONS = {
+  home: './assets/theme-nimi/icon-house.png',
+  trends: './assets/theme-nimi/icon-star.png',
+  recipes: './assets/theme-nimi/icon-book.png',
+  settings: './assets/theme-nimi/icon-dog.png',
+  record: './assets/theme-nimi/icon-fork.png',
+  summary: './assets/theme-nimi/icon-book.png',
+  sun: './assets/theme-nimi/icon-strawberry.png',
+  bowl: './assets/theme-nimi/icon-cup.png',
+  moon: './assets/theme-nimi/icon-mask.png',
+  cookie: './assets/theme-nimi/icon-cherry.png',
+  rice: './assets/theme-nimi/icon-book.png',
+  dumbbell: './assets/theme-nimi/icon-star.png',
+  target: './assets/theme-nimi/icon-dog.png',
+  flame: './assets/theme-nimi/icon-star.png',
+  shuffle: './assets/theme-nimi/icon-star.png',
+  all: './assets/theme-nimi/icon-dog.png',
+  meat: './assets/theme-nimi/icon-fork.png',
+  leaf: './assets/theme-nimi/icon-strawberry.png',
+  soup: './assets/theme-nimi/icon-cup.png',
+  drink: './assets/theme-nimi/icon-cup.png',
+  cake: './assets/theme-nimi/icon-cherry.png',
+}
+
+const THEME_ICON_MAPS = {
+  ink: INK_THEME_ICONS,
+  yidian: YIDIAN_THEME_ICONS,
+  minis: MINIS_THEME_ICONS,
+  starpet: STARPET_THEME_ICONS,
+  breadbunny: BREADBUNNY_THEME_ICONS,
+  guapu: GUAPU_THEME_ICONS,
+  liangpi: LIANGPI_THEME_ICONS,
+  nimi: NIMI_THEME_ICONS,
+}
+
 const CATEGORY_ICON_NAMES = {
   荤菜: 'meat',
   素菜: 'leaf',
@@ -195,7 +374,7 @@ const MEAL_ICONS = {
 }
 
 function icon(name, className = '') {
-  const themeIcon = state.theme === 'ink' ? INK_THEME_ICONS[name] : ''
+  const themeIcon = THEME_ICON_MAPS[state.theme]?.[name] || ''
   if (themeIcon) {
     return `<img class="theme-icon ${className}" src="${themeIcon}" alt="" aria-hidden="true" draggable="false" />`
   }
@@ -978,6 +1157,13 @@ const HERO_STYLES = [
   { key: 'beach', name: '海边夏日' },
   { key: 'cafe', name: '咖啡馆' },
   { key: 'cafeLine', name: '咖啡猫手账' },
+  { key: 'yidian', name: '奶油猫猫' },
+  { key: 'minis', name: '小熊咖啡' },
+  { key: 'starpet', name: '星宠烘焙' },
+  { key: 'breadbunny', name: '面包兔兔' },
+  { key: 'guapu', name: '粉粉手作' },
+  { key: 'liangpi', name: '猫本凉皮' },
+  { key: 'nimi', name: '云朵小狗' },
 ]
 
 const THEMES = [
@@ -1004,6 +1190,62 @@ const THEMES = [
     hero: 'cafeLine',
     preview: 'repeating-linear-gradient(90deg, #f8f1e4 0 6px, #f1e7d5 6px 7px)',
     themeColor: '#f3ead9',
+  },
+  {
+    key: 'yidian',
+    name: '奶油猫猫',
+    desc: '奶油纸 · 蛋糕咖啡',
+    hero: 'yidian',
+    preview: 'linear-gradient(135deg, #f6ead8, #fffaf0)',
+    themeColor: '#f3e7d6',
+  },
+  {
+    key: 'minis',
+    name: '小熊咖啡',
+    desc: '咖啡纸 · 小熊茶壶',
+    hero: 'minis',
+    preview: 'linear-gradient(135deg, #f2e3d2, #fffaf2)',
+    themeColor: '#f1e2d0',
+  },
+  {
+    key: 'starpet',
+    name: '星宠烘焙',
+    desc: '奶油黄 · 小狗烘焙',
+    hero: 'starpet',
+    preview: 'linear-gradient(135deg, #fbeccb, #fff9e9)',
+    themeColor: '#fbeccb',
+  },
+  {
+    key: 'breadbunny',
+    name: '面包兔兔',
+    desc: '奶油白 · 兔仔面包',
+    hero: 'breadbunny',
+    preview: 'linear-gradient(135deg, #f6e8d6, #fffaf0)',
+    themeColor: '#f6e8d6',
+  },
+  {
+    key: 'guapu',
+    name: '粉粉手作',
+    desc: '樱花粉 · 手作小狗',
+    hero: 'guapu',
+    preview: 'linear-gradient(135deg, #fbe4ec, #fff7fa)',
+    themeColor: '#fbe4ec',
+  },
+  {
+    key: 'liangpi',
+    name: '猫本凉皮',
+    desc: '牛皮纸 · 橘猫凉皮',
+    hero: 'liangpi',
+    preview: 'linear-gradient(135deg, #fbe4c9, #fff8e9)',
+    themeColor: '#fbe4c9',
+  },
+  {
+    key: 'nimi',
+    name: '云朵小狗',
+    desc: '雾蓝粉 · 云朵小狗',
+    hero: 'nimi',
+    preview: 'linear-gradient(135deg, #e3f2fb, #fff7fa)',
+    themeColor: '#e3f2fb',
   },
   {
     key: 'picnic',
@@ -1036,12 +1278,30 @@ const THEME_HERO_MAP = {
   bakery: 'cafe',
   cafe: 'cafe',
   cafeLine: 'ink',
+  yidian: 'yidian',
+  minis: 'minis',
+  starpet: 'starpet',
+  breadbunny: 'breadbunny',
+  guapu: 'guapu',
+  liangpi: 'liangpi',
+  nimi: 'nimi',
   picnic: 'picnic',
   night: 'night',
   rainy: 'night',
   sakura: 'sakura',
   beach: 'sakura',
 }
+
+const PHOTO_HERO_STYLES = new Set([
+  'cafeLine',
+  'yidian',
+  'minis',
+  'starpet',
+  'breadbunny',
+  'guapu',
+  'liangpi',
+  'nimi',
+])
 
 const MASCOT = {
   cat: '<path d="M34 68h32v13c0 5-4 8-9 8H43c-5 0-9-3-9-8z" fill="#fffaf4" stroke="#e6cdb9" stroke-width="2.5"/><path d="M66 76c8 0 11-6 6-13" stroke="#e6cdb9" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M30 40l-4-18 16 8z" fill="#fffaf4" stroke="#e6cdb9" stroke-width="2.5" stroke-linejoin="round"/><path d="M70 40l4-18-16 8z" fill="#fffaf4" stroke="#e6cdb9" stroke-width="2.5" stroke-linejoin="round"/><path d="M33 35l-2-9 8 4z" fill="#f7c5cc"/><path d="M67 35l2-9-8 4z" fill="#f7c5cc"/><circle cx="50" cy="46" r="27" fill="#fffaf4" stroke="#e6cdb9" stroke-width="2.5"/><circle cx="41" cy="44" r="3" fill="#4a3a34"/><circle cx="59" cy="44" r="3" fill="#4a3a34"/><circle cx="40" cy="43" r="1" fill="#fff"/><circle cx="58" cy="43" r="1" fill="#fff"/><path d="M46 51c1.5 2 2.5 2 4 0 1.5 2 2.5 2 4 0" stroke="#4a3a34" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="33" cy="51" r="4.5" fill="#fbd5dc" opacity=".9"/><circle cx="67" cy="51" r="4.5" fill="#fbd5dc" opacity=".9"/><path d="M24 42h-8M24 48h-8M76 42h8M76 48h8" stroke="#e6cdb9" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="42" cy="90" rx="6" ry="3.6" fill="#fffaf4" stroke="#e6cdb9" stroke-width="2"/><ellipse cx="58" cy="90" rx="6" ry="3.6" fill="#fffaf4" stroke="#e6cdb9" stroke-width="2"/>',
@@ -1320,6 +1580,20 @@ const HERO_ART = {
   </svg>`,
   cafeLine: () =>
     `<img class="hero-art theme-photo" src="./assets/theme-ink/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  yidian: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-yidian/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  minis: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-minis/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  starpet: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-starpet/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  breadbunny: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-breadbunny/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  guapu: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-guapu/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  liangpi: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-liangpi/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  nimi: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-nimi/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
 }
 
 function homeHeroArt() {
@@ -1339,6 +1613,17 @@ function currentTheme() {
 function applyTheme() {
   const theme = currentTheme()
   document.body.dataset.theme = theme.key
+  const softIconThemes = new Set([
+    'ink',
+    'yidian',
+    'minis',
+    'starpet',
+    'breadbunny',
+    'guapu',
+    'liangpi',
+    'nimi',
+  ])
+  document.body.classList.toggle('soft-icons', softIconThemes.has(theme.key))
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', theme.themeColor)
 }
@@ -3365,7 +3650,7 @@ function renderToday() {
 
   return `
     <section class="home-hero">
-      <div class="home-hero-art ${state.heroStyle === 'cafeLine' ? 'is-photo' : ''}">${homeHeroArt()}</div>
+      <div class="home-hero-art ${PHOTO_HERO_STYLES.has(state.heroStyle) ? 'is-photo' : ''}">${homeHeroArt()}</div>
       <button class="hero-switch" data-action="theme-picker" aria-label="更换主题">${icon('shuffle')}<span>换主题</span></button>
       <div class="home-hero-copy">
         <span class="home-hero-brand">${esc(currentAppName())}</span>
@@ -6860,7 +7145,7 @@ document.addEventListener('click', async (event) => {
     if (state.tab === 'today' && !state.summaryOpen) {
       const art = document.querySelector('.home-hero-art')
       if (art) {
-        art.classList.toggle('is-photo', style.key === 'cafeLine')
+        art.classList.toggle('is-photo', PHOTO_HERO_STYLES.has(style.key))
         art.innerHTML = homeHeroArt()
       }
     } else {
