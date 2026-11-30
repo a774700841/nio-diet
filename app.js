@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.45'
+} from './data.js?v=3.46'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.45'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.45'
+} from './db.js?v=3.46'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.46'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -26,11 +26,22 @@ const POOP_TYPES = [
   { key: 'soft', label: '偏软', hint: '糊状', color: '#c9a6d6' },
   { key: 'watery', label: '水样', hint: '拉稀', color: '#8fbdd8' },
 ]
+const POOP_AMOUNTS = [
+  { key: 'small', label: '少量' },
+  { key: 'normal', label: '正常' },
+  { key: 'large', label: '较多' },
+  { key: 'xl', label: '很多' },
+]
+
 function poopTypeInfo(key) {
   return POOP_TYPES.find((item) => item.key === key) || POOP_TYPES[0]
 }
+
+function poopAmountInfo(key) {
+  return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
+}
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.45'
+const APP_VERSION = '3.46'
 
 const state = {
   tab: 'today',
@@ -77,6 +88,7 @@ const state = {
   editingCategoryLabel: null,
   editingPoopId: null,
   poopType: 'smooth',
+  poopAmount: 'normal',
   sharePoster: '',
   shareRecipeName: '',
   pendingSharedPhoto: '',
@@ -352,6 +364,17 @@ const THEME_ICON_MAPS = {
   nimi: NIMI_THEME_ICONS,
 }
 
+const THEME_SIDE_ART = {
+  ink: './assets/theme-ink/icon-cat-tray.png',
+  yidian: './assets/theme-yidian/icon-cat.png',
+  minis: './assets/theme-minis/icon-bear.png',
+  starpet: './assets/theme-starpet/icon-dog.png',
+  breadbunny: './assets/theme-breadbunny/icon-bunny.png',
+  guapu: './assets/theme-guapu/icon-white-dog.png',
+  liangpi: './assets/theme-liangpi/icon-bowl.png',
+  nimi: './assets/theme-nimi/icon-dog.png',
+}
+
 const CATEGORY_ICON_NAMES = {
   荤菜: 'meat',
   素菜: 'leaf',
@@ -461,6 +484,7 @@ function normalizeDay(raw) {
             ...item,
             time: String(item.time || ''),
             type: poopTypeInfo(item.type).key,
+            amount: item.amount ? poopAmountInfo(item.amount).key : '',
             note: String(item.note || '').slice(0, 40),
           }))
       : [],
@@ -3625,9 +3649,11 @@ function renderToday() {
     ? `<div class="poop-list">${poops
         .map((item) => {
           const type = poopTypeInfo(item.type)
+          const amount = item.amount ? poopAmountInfo(item.amount) : null
           return `<div class="poop-row" data-action="edit-poop" data-id="${esc(item.id)}">
             <span class="poop-time">${esc(item.time || '--:--')}</span>
             <span class="poop-type" style="--poop-color:${type.color}"><i></i>${type.label}</span>
+            ${amount ? `<span class="poop-amount">${amount.label}</span>` : ''}
             <span class="poop-note">${item.note ? esc(item.note) : ''}</span>
             <button class="icon-btn danger" data-action="remove-poop" data-id="${esc(item.id)}" aria-label="删除">${icon('close')}</button>
           </div>`
@@ -3981,8 +4007,9 @@ function weightChart(days) {
 }
 
 function recipeSideArt() {
-  if (state.theme === 'ink') {
-    return `<img class="recipe-side-photo" src="./assets/theme-ink/icon-cat-tray.png" alt="" aria-hidden="true" draggable="false" />`
+  const sideArt = THEME_SIDE_ART[state.theme]
+  if (sideArt) {
+    return `<img class="recipe-side-photo" src="${sideArt}" alt="" aria-hidden="true" draggable="false" />`
   }
   return `<svg viewBox="0 0 78 84" aria-hidden="true">
     <circle cx="39" cy="46" r="31" fill="#fff1f3"/>
@@ -4207,6 +4234,7 @@ function openPoopEditor(id = null) {
   const existing = (state.day.poops || []).find((item) => String(item.id) === String(id))
   state.editingPoopId = existing ? String(existing.id) : null
   state.poopType = existing?.type || 'smooth'
+  state.poopAmount = existing?.amount ? poopAmountInfo(existing.amount).key : 'normal'
   openSheet(`
     <div class="sheet-head">
       <div><h2 class="sheet-title">${existing ? '编辑拉屎记录' : '记录拉屎'}</h2><p class="sheet-sub">${formatDate(state.date)} · 记一下时间和状态</p></div>
@@ -4224,6 +4252,12 @@ function openPoopEditor(id = null) {
           </button>`,
         ).join('')}
       </div>
+      <p class="field-label" style="margin-top:14px">量</p>
+      <div class="poop-amount-grid">
+        ${POOP_AMOUNTS.map(
+          (amount) => `<button class="chip ${state.poopAmount === amount.key ? 'active' : ''}" data-action="poop-amount" data-amount="${amount.key}">${amount.label}</button>`,
+        ).join('')}
+      </div>
       <label class="field" style="margin-top:14px"><span>备注（可不填）</span><input class="input" id="poop-note" maxlength="40" value="${esc(existing?.note || '')}" placeholder="例如：有点费力 / 颜色偏深" /></label>
       <button class="btn btn-primary btn-block" style="margin-top:16px" data-action="save-poop">${icon('check')} 保存</button>
     </div>
@@ -4238,6 +4272,7 @@ async function savePoop() {
   }
   const note = String(document.getElementById('poop-note')?.value || '').trim().slice(0, 40)
   const type = poopTypeInfo(state.poopType).key
+  const amount = poopAmountInfo(state.poopAmount).key
   if (!Array.isArray(state.day.poops)) state.day.poops = []
   const existing = state.editingPoopId
     ? state.day.poops.find((item) => String(item.id) === String(state.editingPoopId))
@@ -4245,9 +4280,10 @@ async function savePoop() {
   if (existing) {
     existing.time = time
     existing.type = type
+    existing.amount = amount
     existing.note = note
   } else {
-    state.day.poops.push({ id: uid(), time, type, note })
+    state.day.poops.push({ id: uid(), time, type, amount, note })
   }
   state.day.poops.sort((a, b) => String(a.time).localeCompare(String(b.time)))
   await saveCurrentDay()
@@ -7865,6 +7901,15 @@ document.addEventListener('click', async (event) => {
     state.poopType = next.key
     document.querySelectorAll('[data-action="poop-type"]').forEach((button) => {
       button.classList.toggle('active', button.dataset.type === next.key)
+    })
+    return
+  }
+
+  if (action === 'poop-amount') {
+    const next = poopAmountInfo(el.dataset.amount)
+    state.poopAmount = next.key
+    document.querySelectorAll('[data-action="poop-amount"]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.amount === next.key)
     })
     return
   }

@@ -1295,6 +1295,16 @@ img {
   background: var(--poop-color, var(--mint));
 }
 
+.poop-amount {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #f5e5d8;
+  padding: 2px 6px;
+  color: #a9784f;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
 .poop-note {
   min-width: 0;
   flex: 1;
@@ -1315,6 +1325,19 @@ img {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.poop-amount-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.poop-amount-grid .chip {
+  justify-content: center;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 11px;
 }
 
 .poop-type-choice {
