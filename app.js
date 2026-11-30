@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.46'
+} from './data.js?v=3.47'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.46'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.46'
+} from './db.js?v=3.47'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.47'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.46'
+const APP_VERSION = '3.47'
 
 const state = {
   tab: 'today',
@@ -84,6 +84,7 @@ const state = {
   foodQuery: '',
   foodSource: 'food',
   editingFoodName: null,
+  editingCustomFoodName: null,
   editingQtyId: null,
   editingCategoryLabel: null,
   editingPoopId: null,
@@ -4470,19 +4471,23 @@ function refreshFoodList() {
   bindSwipeRows()
 }
 
-function openCustomFood() {
+function openCustomFood(name = '') {
+  const existing = name
+    ? state.customFoods.find((food) => food.name === name)
+    : null
+  state.editingCustomFoodName = existing?.name || null
   openSheet(`
     <div class="sheet-head">
-      <div><h2 class="sheet-title">自定义食物</h2><p class="sheet-sub">填一整份的热量，之后可以重复使用</p></div>
+      <div><h2 class="sheet-title">${existing ? '编辑自定义食物' : '自定义食物'}</h2><p class="sheet-sub">${existing ? '名称、一份的份量和热量都可以修改' : '填一整份的热量，之后可以重复使用'}</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
-      <label class="field"><span>食物名称</span><input class="input" id="custom-food-name" placeholder="例如：妈妈做的番茄牛腩" maxlength="30" /></label>
+      <label class="field"><span>食物名称</span><input class="input" id="custom-food-name" value="${esc(existing?.name || '')}" placeholder="例如：妈妈做的番茄牛腩" maxlength="30" /></label>
       <div class="form-grid">
-        <label class="field"><span>一份的份量</span><input class="input" id="custom-food-unit" placeholder="份 / 碗 / 个" maxlength="10" /></label>
-        <label class="field"><span>热量（kcal）</span><input class="input" id="custom-food-kcal" type="number" inputmode="numeric" min="1" max="5000" placeholder="350" /></label>
+        <label class="field"><span>一份的份量</span><input class="input" id="custom-food-unit" value="${esc(existing?.unit || '')}" placeholder="份 / 碗 / 个" maxlength="10" /></label>
+        <label class="field"><span>热量（kcal）</span><input class="input" id="custom-food-kcal" type="number" inputmode="numeric" min="1" max="5000" value="${existing ? Math.round(Number(existing.kcal) || 0) : ''}" placeholder="350" /></label>
       </div>
-      <button class="btn btn-primary btn-block" style="margin-top:16px" data-action="save-custom-food">${icon('check')} 保存并返回</button>
+      <button class="btn btn-primary btn-block" style="margin-top:16px" data-action="save-custom-food">${icon('check')} ${existing ? '保存修改' : '保存并返回'}</button>
     </div>
   `)
 }
@@ -5522,6 +5527,7 @@ async function addRecipeServing(id) {
   toast(`已加入${MEAL_LABELS[meal]}`)
 }
 async function saveCustomFood() {
+  const originalName = state.editingCustomFoodName || null
   const name = document.getElementById('custom-food-name')?.value.trim()
   const unit = document.getElementById('custom-food-unit')?.value.trim() || '份'
   const kcal = Number(document.getElementById('custom-food-kcal')?.value)
@@ -5533,13 +5539,38 @@ async function saveCustomFood() {
     toast('请填写大于 0 的热量')
     return
   }
+  const duplicateCustom = state.customFoods.some(
+    (item) => item.name === name && item.name !== originalName,
+  )
+  const duplicateBuiltIn =
+    FOODS.some((item) => item.name === name) &&
+    !state.hiddenFoods.includes(name) &&
+    name !== originalName
+  if (duplicateCustom || duplicateBuiltIn) {
+    toast('已经有同名食物了')
+    return
+  }
   state.customFoods = [
     { name, unit, kcal: Math.round(kcal), cat: '自定义' },
-    ...state.customFoods.filter((item) => item.name !== name),
+    ...state.customFoods.filter(
+      (item) => item.name !== originalName && item.name !== name,
+    ),
   ]
+  // 重新添加之前删掉的名字时，要把它从隐藏列表里移除
+  state.hiddenFoods = state.hiddenFoods.filter(
+    (item) => item !== name && item !== originalName,
+  )
+  if (originalName && originalName !== name) {
+    state.recentFoods = state.recentFoods.map((item) =>
+      item.name === originalName ? { ...item, name } : item,
+    )
+  }
+  state.editingCustomFoodName = null
   await kvSet('customFoods', state.customFoods)
+  await kvSet('hiddenFoods', state.hiddenFoods)
+  await kvSet('recentFoods', state.recentFoods)
   openFoodModal(state.modalMeal)
-  toast('已保存自定义食物')
+  toast(originalName ? '自定义食物已更新' : '已保存自定义食物')
 }
 
 async function saveFoodKcal(name) {
@@ -7750,7 +7781,14 @@ document.addEventListener('click', async (event) => {
   }
 
   if (action === 'edit-food-kcal') {
-    state.editingFoodName = el.dataset.name
+    const name = el.dataset.name
+    const custom = state.customFoods.find((food) => food.name === name)
+    if (custom) {
+      state.foodQuery = document.getElementById('food-search')?.value || ''
+      openCustomFood(name)
+      return
+    }
+    state.editingFoodName = name
     state.foodQuery = document.getElementById('food-search')?.value || ''
     refreshFoodList()
     setTimeout(() => document.getElementById('inline-food-kcal')?.focus(), 40)
