@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.49'
+} from './data.js?v=3.50'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.49'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.49'
+} from './db.js?v=3.50'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.50'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.49'
+const APP_VERSION = '3.50'
 
 const state = {
   tab: 'today',
@@ -682,16 +682,30 @@ function recipeCalories(recipe) {
   return Math.round(reference?.kcal ?? categoryDefaultKcal(recipeCategory(recipe)))
 }
 
+function recipePrice(recipe) {
+  const total = (recipe?.ingredients || []).reduce(
+    (sum, item) => sum + (Number(item?.price) || 0),
+    0,
+  )
+  return Math.round(total * 100) / 100
+}
+
+function formatMoney(value) {
+  const amount = Math.round((Number(value) || 0) * 100) / 100
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2)
+}
+
 function normalizeIngredients(list) {
   if (!Array.isArray(list)) return []
   return list
     .map((item) => {
-      if (typeof item === 'string') return { name: item.trim(), amount: 0, unit: 'g' }
+      if (typeof item === 'string') return { name: item.trim(), amount: 0, unit: 'g', price: 0 }
       const rawUnit = item?.unit
       return {
         name: String(item?.name || '').trim(),
         amount: Number(item?.amount ?? item?.grams) || 0,
         unit: rawUnit === '个' ? '个' : 'g',
+        price: Math.max(0, Number(item?.price) || 0),
       }
     })
     .filter((item) => item.name)
@@ -702,12 +716,14 @@ function normalizeRecipe(recipe) {
   const hasStoredCalories =
     recipe?.calories !== null && recipe?.calories !== '' && Number.isFinite(Number(recipe?.calories))
   const calories = recipeCalories({ ...recipe, category })
+  const ingredients = normalizeIngredients(recipe.ingredients)
   return {
     ...recipe,
     category,
     calories,
     caloriesEstimated: hasStoredCalories ? Boolean(recipe.caloriesEstimated) : true,
-    ingredients: normalizeIngredients(recipe.ingredients),
+    ingredients,
+    price: recipePrice({ ingredients }),
   }
 }
 
@@ -4207,6 +4223,7 @@ function recipeResultsHTML() {
     .map((recipe) => {
       const categoryLabel = recipeCategory(recipe)
       const calories = recipeCalories(recipe)
+      const price = recipePrice(recipe)
       const ingredients = recipe.ingredients || []
       const description = ingredients.length
         ? ingredients
@@ -4228,6 +4245,7 @@ function recipeResultsHTML() {
           <div class="recipe-list-meta">
             <span class="rc-cat" style="background:${esc(categoryColor(categoryLabel))};color:var(--ink)">${esc(categoryLabel)}</span>
             <span class="rc-kcal">${calories} kcal${recipe.caloriesEstimated ? ' · 参考' : ''}</span>
+            ${price > 0 ? `<span class="rc-price">¥${formatMoney(price)}</span>` : ''}
           </div>
         </div>
         <button class="recipe-select" data-action="view-recipe" data-id="${recipe.id}">查看</button>
@@ -4484,6 +4502,7 @@ function recipePickListHTML() {
     .map((recipe) => {
       const category = recipeCategory(recipe)
       const calories = recipeCalories(recipe)
+      const price = recipePrice(recipe)
       return `<button class="recipe-pick" data-action="pick-recipe" data-id="${recipe.id}">
         <div class="rp-img">${
           recipe.image
@@ -4492,7 +4511,7 @@ function recipePickListHTML() {
         }</div>
         <div class="rp-info">
           <p>${esc(recipe.name)}</p>
-          <span>${esc(category)} · ${calories} kcal / 份${recipe.caloriesEstimated ? ' · 参考' : ''}</span>
+          <span>${esc(category)} · ${calories} kcal / 份${recipe.caloriesEstimated ? ' · 参考' : ''}${price > 0 ? ` · ¥${formatMoney(price)}` : ''}</span>
         </div>
         <span class="rp-plus">+</span>
       </button>`
@@ -4779,6 +4798,7 @@ function ingredientRowMarkup(item = {}) {
       <option value="g" ${unit === 'g' ? 'selected' : ''}>g</option>
       <option value="个" ${unit === '个' ? 'selected' : ''}>个</option>
     </select>
+    <input class="input ing-price" type="number" inputmode="decimal" min="0" max="99999" step="0.01" value="${Number(item.price) || ''}" placeholder="价格" aria-label="价格（元）" />
     <button type="button" class="icon-btn danger" data-action="remove-ingredient" aria-label="删除食材">${icon('close')}</button>
   </div>`
 }
@@ -4823,9 +4843,13 @@ function openRecipeForm(id) {
       </div>
       <p class="tiny" id="recipe-kcal-hint" style="margin:-4px 0 0">${state.recipeCaloriesEstimated ? '已按常见菜品/分类填入参考值，可以手动修改。' : '手动填写的热量。'}</p>
       <div class="field">
-        <span>食材（名称 + 用量）</span>
+        <span>食材</span>
+        <div class="ingredient-head" aria-hidden="true">
+          <span>名称</span><span>数量</span><span>单位</span><span>价格</span><span></span>
+        </div>
         <div class="ingredient-list" id="ingredient-list">${ingredients.map(ingredientRowMarkup).join('')}</div>
         <button type="button" class="btn btn-soft btn-sm" style="margin-top:8px" data-action="add-ingredient">${icon('plus')} 添加食材</button>
+        <div class="recipe-price-total">食材合计 <strong id="recipe-price-total-value">¥0</strong></div>
       </div>
       <label class="field"><span>标签</span><input class="input" id="recipe-tags" value="${esc((existing?.tags || []).join('，'))}" placeholder="家常，快手，下饭" maxlength="60" /></label>
       <label class="field"><span>备注 / 做法</span><textarea class="input" id="recipe-note" placeholder="可以写做法、口味、下次想改进的地方">${esc(existing?.note || '')}</textarea></label>
@@ -4845,6 +4869,20 @@ function openRecipeForm(id) {
       <button class="btn btn-primary btn-block" style="margin-top:16px" data-action="save-recipe">${icon('check')} 保存菜品</button>
     </div>
   `)
+  const ingredientList = document.getElementById('ingredient-list')
+  ingredientList?.addEventListener('input', (event) => {
+    if (event.target.classList.contains('ing-price')) updateRecipePriceTotal()
+  })
+  updateRecipePriceTotal()
+}
+
+function updateRecipePriceTotal() {
+  const total = [...document.querySelectorAll('#ingredient-list .ing-price')].reduce(
+    (sum, input) => sum + (Number(input.value) || 0),
+    0,
+  )
+  const target = document.getElementById('recipe-price-total-value')
+  if (target) target.textContent = `¥${formatMoney(total)}`
 }
 
 function openRecipeDetail(id) {
@@ -4852,9 +4890,10 @@ function openRecipeDetail(id) {
   if (!recipe) return
   const category = recipeCategory(recipe)
   const calories = recipeCalories(recipe)
+  const price = recipePrice(recipe)
   openSheet(`
     <div class="sheet-head">
-      <div><h2 class="sheet-title">${esc(recipe.name)}</h2><p class="sheet-sub">${esc(category)} · ${calories} kcal${recipe.caloriesEstimated ? '（参考值）' : ''}</p></div>
+      <div><h2 class="sheet-title">${esc(recipe.name)}</h2><p class="sheet-sub">${esc(category)} · ${calories} kcal${recipe.caloriesEstimated ? '（参考）' : ''}${price > 0 ? ` · 食材 ¥${formatMoney(price)}` : ''}</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
@@ -4866,6 +4905,7 @@ function openRecipeDetail(id) {
       <div class="rd-meta">
         <span class="rc-cat" style="background:${esc(categoryColor(category))};color:var(--ink)">${esc(category)}</span>
         <span class="rc-kcal">${calories} kcal${recipe.caloriesEstimated ? ' · 参考' : ''}</span>
+        ${price > 0 ? `<span class="rc-price">食材 ¥${formatMoney(price)}</span>` : ''}
       </div>
       <div class="rc-tags" style="margin-top:10px">${(recipe.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>
       ${
@@ -4874,9 +4914,10 @@ function openRecipeDetail(id) {
               <h4>食材</h4>
               ${recipe.ingredients
                 .map(
-                  (item) => `<div class="ingredient-item"><span>${esc(item.name)}</span><span>${item.amount ? `${item.amount} ${item.unit}` : '适量'}</span></div>`,
+                  (item) => `<div class="ingredient-item"><span>${esc(item.name)}</span><span>${item.amount ? `${item.amount} ${item.unit}` : '适量'}</span>${Number(item.price) > 0 ? `<small class="ingredient-price">¥${formatMoney(item.price)}</small>` : ''}</div>`,
                 )
                 .join('')}
+              ${price > 0 ? `<div class="ingredient-total">食材合计 <strong>¥${formatMoney(price)}</strong></div>` : ''}
             </div>`
           : ''
       }
@@ -6052,6 +6093,7 @@ async function saveRecipeFromForm() {
       name: row.querySelector('.ing-name')?.value.trim() || '',
       amount: Number(row.querySelector('.ing-amount')?.value) || 0,
       unit: row.querySelector('.ing-unit')?.value === '个' ? '个' : 'g',
+      price: Math.max(0, Number(row.querySelector('.ing-price')?.value) || 0),
     }))
     .filter((item) => item.name)
   const note = document.getElementById('recipe-note')?.value.trim() || ''
@@ -6065,6 +6107,7 @@ async function saveRecipeFromForm() {
     calories: Math.round(calories),
     caloriesEstimated,
     ingredients,
+    price: recipePrice({ ingredients }),
     tags,
     note,
     image,
@@ -8232,12 +8275,14 @@ document.addEventListener('click', async (event) => {
       list.insertAdjacentHTML('beforeend', ingredientRowMarkup())
       const inputs = list.querySelectorAll('.ing-name')
       inputs[inputs.length - 1]?.focus()
+      updateRecipePriceTotal()
     }
     return
   }
 
   if (action === 'remove-ingredient') {
     el.closest('.ingredient-row')?.remove()
+    updateRecipePriceTotal()
     return
   }
 
