@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.50'
+} from './data.js?v=3.51'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.50'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.50'
+} from './db.js?v=3.51'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.51'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.50'
+const APP_VERSION = '3.51'
 
 const state = {
   tab: 'today',
@@ -80,8 +80,6 @@ const state = {
   trendRange: 7,
   trendToken: 0,
   modalMeal: 'breakfast',
-  editingRecipeId: null,
-  pendingRecipeImage: null,
   foodQuery: '',
   foodSource: 'food',
   editingFoodName: null,
@@ -104,10 +102,15 @@ const state = {
   pendingSaveToLibrary: false,
   recipePickSearch: '',
   servingRecipeId: null,
+  servingRecipeVersionId: null,
   servingFoodName: null,
   recipeCaloriesTouched: false,
   recipeCategoryTouched: false,
   recipeCaloriesEstimated: true,
+  recipeDraft: null,
+  recipeFormVersionId: null,
+  recipeFormPhotoIndex: 0,
+  recipeDetailVersionId: null,
   loading: true,
   heroStyle: 'kitchen',
 }
@@ -711,20 +714,112 @@ function normalizeIngredients(list) {
     .filter((item) => item.name)
 }
 
-function normalizeRecipe(recipe) {
-  const category = recipeCategory(recipe)
+function createRecipeVersionId() {
+  return `rv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+}
+
+function normalizeRecipeVersion(version, index, recipe, category) {
+  const ingredients = normalizeIngredients(version?.ingredients)
+  const rawCalories = version?.calories
   const hasStoredCalories =
-    recipe?.calories !== null && recipe?.calories !== '' && Number.isFinite(Number(recipe?.calories))
-  const calories = recipeCalories({ ...recipe, category })
-  const ingredients = normalizeIngredients(recipe.ingredients)
+    rawCalories !== null && rawCalories !== '' && Number.isFinite(Number(rawCalories))
+  const calories = hasStoredCalories
+    ? Math.round(Number(rawCalories))
+    : recipeCalories({ ...recipe, category, ingredients })
+  const images = []
+  if (Array.isArray(version?.images)) {
+    images.push(...version.images.filter((src) => typeof src === 'string' && src))
+  }
+  if (typeof version?.image === 'string' && version.image) images.push(version.image)
   return {
-    ...recipe,
-    category,
+    id: String(version?.id || createRecipeVersionId()),
+    label: String(version?.label || '').trim() || `做法 ${index + 1}`,
     calories,
-    caloriesEstimated: hasStoredCalories ? Boolean(recipe.caloriesEstimated) : true,
+    caloriesEstimated: hasStoredCalories ? Boolean(version.caloriesEstimated) : true,
     ingredients,
     price: recipePrice({ ingredients }),
+    note: String(version?.note || ''),
+    images: [...new Set(images)],
+    createdAt: Number(version?.createdAt) || Number(recipe?.createdAt) || Date.now(),
+    updatedAt: Number(version?.updatedAt) || Date.now(),
   }
+}
+
+function normalizeRecipe(recipe) {
+  const category = recipeCategory(recipe)
+  const rawVersions = Array.isArray(recipe?.versions) ? recipe.versions : []
+  const sourceVersions = rawVersions.length
+    ? rawVersions
+    : [
+        {
+          id: recipe?.primaryVersionId,
+          label: recipe?.versionLabel || '做法 1',
+          calories: recipe?.calories,
+          caloriesEstimated: recipe?.caloriesEstimated,
+          ingredients: recipe?.ingredients,
+          note: recipe?.note,
+          images: recipe?.image ? [recipe.image] : [],
+          createdAt: recipe?.createdAt,
+          updatedAt: recipe?.updatedAt,
+        },
+      ]
+  const usedIds = new Set()
+  const versions = sourceVersions.map((version, index) => {
+    const normalized = normalizeRecipeVersion(version, index, recipe, category)
+    if (usedIds.has(normalized.id)) normalized.id = createRecipeVersionId()
+    usedIds.add(normalized.id)
+    return normalized
+  })
+  if (!versions.length) {
+    versions.push(normalizeRecipeVersion({}, 0, recipe, category))
+  }
+  const primary =
+    versions.find((version) => String(version.id) === String(recipe?.primaryVersionId)) ||
+    versions[versions.length - 1]
+  const preferredCover = String(recipe?.coverImage || recipe?.image || '')
+  if (preferredCover && !versions.some((version) => version.images.includes(preferredCover))) {
+    primary.images.unshift(preferredCover)
+  }
+  const allImages = recipeAllImages({ versions })
+  const cover = allImages.includes(preferredCover) ? preferredCover : allImages[0] || ''
+  const normalized = {
+    ...recipe,
+    category,
+    versions,
+    primaryVersionId: primary.id,
+    coverImage: cover,
+    image: cover,
+  }
+  return applyRecipePrimaryFields(normalized)
+}
+
+function recipePrimaryVersion(recipe) {
+  const versions = recipe?.versions || []
+  if (!versions.length) return null
+  return (
+    versions.find((version) => String(version.id) === String(recipe?.primaryVersionId)) ||
+    versions[versions.length - 1]
+  )
+}
+
+function recipeVersionById(recipe, versionId) {
+  return (recipe?.versions || []).find((version) => String(version.id) === String(versionId)) || null
+}
+
+function recipeAllImages(recipe) {
+  return [...new Set((recipe?.versions || []).flatMap((version) => version.images || []))]
+}
+
+function applyRecipePrimaryFields(recipe) {
+  const version = recipePrimaryVersion(recipe)
+  if (!version) return recipe
+  recipe.primaryVersionId = version.id
+  recipe.calories = version.calories
+  recipe.caloriesEstimated = version.caloriesEstimated
+  recipe.ingredients = (version.ingredients || []).map((item) => ({ ...item }))
+  recipe.price = recipePrice(version)
+  recipe.note = version.note || ''
+  return recipe
 }
 
 async function loadDayAndWeight(date) {
@@ -943,6 +1038,11 @@ function closeSheet() {
   state.pendingSharedPhotoGroup = []
   state.pendingStickerMask = null
   state.pendingSaveToLibrary = false
+  state.recipeDraft = null
+  state.recipeFormVersionId = null
+  state.recipeFormPhotoIndex = 0
+  state.recipeDetailVersionId = null
+  state.servingRecipeVersionId = null
 }
 
 function render() {
@@ -1762,6 +1862,12 @@ function foodArtSVG(name) {
 function summaryRecipeImage(item) {
   if (!item?.recipeId) return ''
   const recipe = state.recipes.find((entry) => String(entry.id) === String(item.recipeId))
+  if (item.recipeVersionId) {
+    const version = (recipe?.versions || []).find(
+      (entry) => String(entry.id) === String(item.recipeVersionId),
+    )
+    if (version?.images?.[0]) return version.images[0]
+  }
   return recipe?.image || ''
 }
 
@@ -4193,7 +4299,10 @@ function recipeResultsHTML() {
     const haystack = [
       recipe.name,
       ...(recipe.tags || []),
-      ...(recipe.ingredients || []).map((item) => item.name),
+      ...(recipe.versions || []).flatMap((version) => [
+        version.label,
+        ...(version.ingredients || []).map((item) => item.name),
+      ]),
     ]
       .join(' ')
       .toLowerCase()
@@ -4224,13 +4333,15 @@ function recipeResultsHTML() {
       const categoryLabel = recipeCategory(recipe)
       const calories = recipeCalories(recipe)
       const price = recipePrice(recipe)
-      const ingredients = recipe.ingredients || []
+      const versions = recipe.versions || []
+      const primary = recipePrimaryVersion(recipe)
+      const ingredients = primary?.ingredients || recipe.ingredients || []
       const description = ingredients.length
         ? ingredients
             .slice(0, 3)
             .map((item) => `${item.name}${item.amount ? ` ${item.amount}${item.unit}` : ''}`)
             .join(' · ')
-        : recipe.note || '还没有填写食材'
+        : primary?.note || recipe.note || '还没有填写食材'
       return `<div class="recipe-list-row">
         <button class="recipe-thumb" data-action="view-recipe" data-id="${recipe.id}" aria-label="${esc(recipe.name)}">
           ${
@@ -4246,6 +4357,7 @@ function recipeResultsHTML() {
             <span class="rc-cat" style="background:${esc(categoryColor(categoryLabel))};color:var(--ink)">${esc(categoryLabel)}</span>
             <span class="rc-kcal">${calories} kcal${recipe.caloriesEstimated ? ' · 参考' : ''}</span>
             ${price > 0 ? `<span class="rc-price">¥${formatMoney(price)}</span>` : ''}
+            ${versions.length > 1 ? `<span class="rc-versions">${versions.length} 种做法</span>` : ''}
           </div>
         </div>
         <button class="recipe-select" data-action="view-recipe" data-id="${recipe.id}">查看</button>
@@ -4485,7 +4597,10 @@ function recipePickListHTML() {
     const haystack = [
       recipe.name,
       ...(recipe.tags || []),
-      ...(recipe.ingredients || []).map((item) => item.name),
+      ...(recipe.versions || []).flatMap((version) => [
+        version.label,
+        ...(version.ingredients || []).map((item) => item.name),
+      ]),
     ]
       .join(' ')
       .toLowerCase()
@@ -4812,68 +4927,262 @@ function setRecipeKcalHint(estimated) {
   }
 }
 
-function openRecipeForm(id) {
+function blankRecipeDraft() {
+  const category = '荤菜'
+  const version = {
+    id: createRecipeVersionId(),
+    label: '做法 1',
+    calories: categoryDefaultKcal(category),
+    caloriesEstimated: true,
+    ingredients: [],
+    price: 0,
+    note: '',
+    images: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }
+  return {
+    id: null,
+    name: '',
+    category,
+    tags: [],
+    coverImage: '',
+    primaryVersionId: version.id,
+    versions: [version],
+    createdAt: Date.now(),
+  }
+}
+
+function recipeToDraft(recipe) {
+  return {
+    id: recipe.id,
+    name: recipe.name || '',
+    category: recipeCategory(recipe),
+    tags: [...(recipe.tags || [])],
+    coverImage: recipe.image || recipe.coverImage || '',
+    primaryVersionId: recipe.primaryVersionId || '',
+    versions: (recipe.versions || []).map((version) => ({
+      id: version.id,
+      label: version.label,
+      calories: version.calories,
+      caloriesEstimated: Boolean(version.caloriesEstimated),
+      ingredients: (version.ingredients || []).map((item) => ({ ...item })),
+      price: recipePrice(version),
+      note: version.note || '',
+      images: [...(version.images || [])],
+      createdAt: version.createdAt,
+      updatedAt: version.updatedAt,
+    })),
+    createdAt: recipe.createdAt || Date.now(),
+  }
+}
+
+function recipeDraftVersion() {
+  const draft = state.recipeDraft
+  if (!draft?.versions?.length) return null
+  return (
+    draft.versions.find((version) => String(version.id) === String(state.recipeFormVersionId)) ||
+    draft.versions[0]
+  )
+}
+
+function createDraftRecipeVersion(draft, source) {
+  const index = draft.versions.length + 1
+  const ingredients = (source?.ingredients || []).map((item) => ({ ...item }))
+  return {
+    id: createRecipeVersionId(),
+    label: `做法 ${index}`,
+    calories: source?.calories ?? categoryDefaultKcal(draft.category),
+    caloriesEstimated: source ? Boolean(source.caloriesEstimated) : true,
+    ingredients,
+    price: recipePrice({ ingredients }),
+    note: source?.note || '',
+    images: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  }
+}
+
+function openRecipeForm(id, versionId, options = {}) {
   const existing = id ? state.recipes.find((recipe) => String(recipe.id) === String(id)) : null
   const normalized = existing ? normalizeRecipe(existing) : null
-  state.editingRecipeId = existing ? existing.id : null
-  state.pendingRecipeImage = null
-  state.recipeCaloriesTouched = false
-  state.recipeCategoryTouched = false
-  state.recipeCaloriesEstimated = normalized ? Boolean(normalized.caloriesEstimated) : true
-  const category = normalized?.category || '荤菜'
-  const calories = normalized ? normalized.calories : categoryDefaultKcal(category)
-  const ingredients = normalized?.ingredients?.length ? normalized.ingredients : [{}]
+  const draft = normalized ? recipeToDraft(normalized) : blankRecipeDraft()
+  state.recipeDraft = draft
+  state.recipeCategoryTouched = Boolean(existing)
+  let activeId =
+    versionId && draft.versions.some((version) => String(version.id) === String(versionId))
+      ? String(versionId)
+      : draft.primaryVersionId || draft.versions[draft.versions.length - 1].id
+  if (options.addVersion) {
+    const source =
+      (versionId && recipeVersionById(draft, versionId)) || draft.versions[draft.versions.length - 1]
+    const version = createDraftRecipeVersion(draft, source)
+    draft.versions.push(version)
+    draft.primaryVersionId = version.id
+    activeId = version.id
+  }
+  state.recipeFormVersionId = activeId
+  state.recipeFormPhotoIndex = 0
+  const active = recipeDraftVersion()
+  state.recipeCaloriesTouched = active ? !active.caloriesEstimated : false
+  state.recipeCaloriesEstimated = active ? Boolean(active.caloriesEstimated) : true
+  openSheet(recipeFormHTML())
+  bindRecipeForm()
+}
 
-  openSheet(`
+function recipeFormHTML() {
+  const draft = state.recipeDraft
+  if (!draft) return ''
+  const version = recipeDraftVersion()
+  if (!version) return ''
+  const versions = draft.versions
+  const index = Math.max(0, Math.min(Number(state.recipeFormPhotoIndex) || 0, Math.max(0, version.images.length - 1)))
+  const selectedImage = version.images[index] || ''
+  const cover = draft.coverImage || ''
+  const coverFromOtherVersion = Boolean(cover && !version.images.includes(cover))
+  return `
     <div class="sheet-head">
-      <div><h2 class="sheet-title">${existing ? '编辑菜品' : '添加菜品'}</h2><p class="sheet-sub">照片会压缩后保存在手机本地</p></div>
+      <div><h2 class="sheet-title">${draft.id ? '编辑菜品' : '添加菜品'}</h2><p class="sheet-sub">${versions.length > 1 ? `${versions.length} 种做法 · ` : ''}照片会压缩后保存在手机本地</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
-      <label class="field"><span>菜名</span><input class="input" id="recipe-name" value="${esc(existing?.name || '')}" placeholder="例如：红烧肉、清炒时蔬、奶茶" maxlength="40" /></label>
+      <label class="field"><span>菜名</span><input class="input" id="recipe-name" value="${esc(draft.name)}" placeholder="例如：红烧肉、清炒时蔬、奶茶" maxlength="40" /></label>
+      <label class="field"><span>品类</span>
+        <select class="input" id="recipe-category">
+          ${state.recipeCategories.map((item) => `<option value="${item.label}" ${item.label === draft.category ? 'selected' : ''}>${item.label}</option>`).join('')}
+        </select>
+      </label>
+      <label class="field"><span>标签</span><input class="input" id="recipe-tags" value="${esc(draft.tags.join('，'))}" placeholder="家常，快手，下饭" maxlength="60" /></label>
+
+      <div class="recipe-version-section">
+        <div class="recipe-version-head">
+          <span>做法</span>
+          <em>每个做法独立记录食材、价格、热量和照片</em>
+        </div>
+        <div class="recipe-version-tabs">
+          ${versions
+            .map(
+              (item) =>
+                `<button type="button" class="recipe-version-tab ${String(item.id) === String(version.id) ? 'active' : ''}" data-action="form-switch-version" data-version="${esc(item.id)}"><span>${esc(item.label)}</span>${versions.length > 1 && String(item.id) === String(draft.primaryVersionId) ? '<em>首页</em>' : ''}</button>`,
+            )
+            .join('')}
+          <button type="button" class="recipe-version-tab add" data-action="form-add-version">${icon('plus')} 新做法</button>
+        </div>
+      </div>
+
       <div class="form-grid">
-        <label class="field"><span>品类</span>
-          <select class="input" id="recipe-category">
-            ${state.recipeCategories.map((item) => `<option value="${item.label}" ${item.label === category ? 'selected' : ''}>${item.label}</option>`).join('')}
-          </select>
+        <label class="field"><span>做法名称</span>
+          <input class="input" id="recipe-version-label" value="${esc(version.label)}" placeholder="例如：蒜蓉版、少油版" maxlength="20" />
         </label>
         <label class="field"><span>每份热量（kcal）</span>
-          <input class="input" id="recipe-calories" type="number" inputmode="numeric" min="0" max="5000" value="${Math.round(Number(calories) || 0)}" />
+          <input class="input" id="recipe-calories" type="number" inputmode="numeric" min="0" max="5000" value="${Math.round(Number(version.calories) || 0)}" />
         </label>
       </div>
-      <p class="tiny" id="recipe-kcal-hint" style="margin:-4px 0 0">${state.recipeCaloriesEstimated ? '已按常见菜品/分类填入参考值，可以手动修改。' : '手动填写的热量。'}</p>
+      <p class="tiny" id="recipe-kcal-hint" style="margin:-4px 0 0">${version.caloriesEstimated ? '已按常见菜品/分类填入参考值，可以手动修改。' : '手动填写的热量。'}</p>
+
       <div class="field">
         <span>食材</span>
         <div class="ingredient-head" aria-hidden="true">
           <span>名称</span><span>数量</span><span>单位</span><span>价格</span><span></span>
         </div>
-        <div class="ingredient-list" id="ingredient-list">${ingredients.map(ingredientRowMarkup).join('')}</div>
+        <div class="ingredient-list" id="ingredient-list">${version.ingredients.map(ingredientRowMarkup).join('') || ingredientRowMarkup()}</div>
         <button type="button" class="btn btn-soft btn-sm" style="margin-top:8px" data-action="add-ingredient">${icon('plus')} 添加食材</button>
         <div class="recipe-price-total">食材合计 <strong id="recipe-price-total-value">¥0</strong></div>
       </div>
-      <label class="field"><span>标签</span><input class="input" id="recipe-tags" value="${esc((existing?.tags || []).join('，'))}" placeholder="家常，快手，下饭" maxlength="60" /></label>
-      <label class="field"><span>备注 / 做法</span><textarea class="input" id="recipe-note" placeholder="可以写做法、口味、下次想改进的地方">${esc(existing?.note || '')}</textarea></label>
+
+      <label class="field"><span>备注 / 做法</span><textarea class="input" id="recipe-note" placeholder="可以写做法、口味、下次想改进的地方">${esc(version.note)}</textarea></label>
+
       <div class="field">
-        <span>菜品照片</span>
+        <span>做法照片</span>
+        <div class="recipe-cover-bar">
+          <span class="recipe-cover-label">首页封面</span>
+          ${cover ? `<img src="${esc(cover)}" alt="首页封面" />` : `<span class="recipe-cover-empty">${version.images.length ? '保存时使用第一张照片' : '还没有照片'}</span>`}
+          ${coverFromOtherVersion ? `<em>来自其他做法</em>` : ''}
+        </div>
+        <div class="recipe-photo-grid">
+          ${version.images
+            .map(
+              (src, photoIndex) =>
+                `<button type="button" class="recipe-photo-thumb ${photoIndex === index ? 'selected' : ''}" data-action="form-select-photo" data-index="${photoIndex}">
+                  <img src="${esc(src)}" alt="做法照片 ${photoIndex + 1}" loading="lazy" />
+                  ${src === cover ? `<span class="recipe-photo-cover">首页</span>` : ''}
+                </button>`,
+            )
+            .join('')}
+          <button type="button" class="recipe-photo-add" data-action="choose-recipe-image">${icon('plus')}<span>添加照片</span></button>
+        </div>
+        ${version.images.length
+          ? `<div class="recipe-photo-tools">
+              <button type="button" class="mini-btn" data-action="form-recrop-photo">${icon('rotate')} 调整</button>
+              <button type="button" class="mini-btn ${selectedImage === cover ? 'is-cover' : ''}" data-action="form-set-cover" ${selectedImage === cover ? 'disabled' : ''}>${selectedImage === cover ? '当前封面' : '设为首页'}</button>
+              <button type="button" class="mini-btn danger" data-action="form-remove-photo">${icon('trash')} 删除</button>
+            </div>`
+          : ''}
+        <p class="tiny" style="margin:6px 0 0">详情页可左右滑动照片；首页封面可以从任意做法的照片里选。</p>
         <input id="recipe-image" type="file" accept="image/*" style="display:none" />
-        <button type="button" class="btn btn-soft btn-sm" data-action="choose-recipe-image">${icon('image')} 选择菜品照片</button>
       </div>
-      <div id="recipe-preview" style="margin-top:10px;border-radius:14px;overflow:hidden;background:#fbf4ec">
-        ${
-          existing?.image
-            ? `<img src="${esc(existing.image)}" alt="菜品照片" style="width:100%;max-height:220px;object-fit:cover" />`
-            : `<p class="tiny" style="padding:22px;text-align:center">还没有照片</p>`
-        }
-      </div>
-      <button type="button" class="btn btn-soft btn-sm" style="margin-top:10px" data-action="recrop-image">${icon('rotate')} 调整 / 旋转图片</button>
+
+      ${versions.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:10px;color:var(--rose)" data-action="form-delete-version">${icon('trash')} 删除当前做法</button>` : ''}
       <button class="btn btn-primary btn-block" style="margin-top:16px" data-action="save-recipe">${icon('check')} 保存菜品</button>
+      <p class="tiny" style="margin:6px 0 0;text-align:center">保存后可在详情页切换做法</p>
     </div>
-  `)
+  `
+}
+
+function bindRecipeForm() {
   const ingredientList = document.getElementById('ingredient-list')
   ingredientList?.addEventListener('input', (event) => {
     if (event.target.classList.contains('ing-price')) updateRecipePriceTotal()
   })
   updateRecipePriceTotal()
+}
+
+function renderRecipeFormSheet() {
+  const sheet = document.querySelector('#modal-root .sheet')
+  if (!sheet) return
+  const body = sheet.querySelector('.sheet-body')
+  const scrollTop = body?.scrollTop || 0
+  sheet.innerHTML = recipeFormHTML()
+  const nextBody = sheet.querySelector('.sheet-body')
+  if (nextBody) nextBody.scrollTop = scrollTop
+  bindRecipeForm()
+}
+
+function captureRecipeFormDraft() {
+  const draft = state.recipeDraft
+  if (!draft) return
+  const nameEl = document.getElementById('recipe-name')
+  if (nameEl) draft.name = nameEl.value.trim()
+  const categoryEl = document.getElementById('recipe-category')
+  if (categoryEl) draft.category = categoryEl.value
+  const tagsEl = document.getElementById('recipe-tags')
+  if (tagsEl) {
+    const rawTags = tagsEl.value || ''
+    draft.tags = [...new Set(rawTags.split(/[,，\s]+/).map((tag) => tag.trim()).filter(Boolean))].slice(0, 8)
+  }
+  const version = recipeDraftVersion()
+  if (!version) return
+  const labelEl = document.getElementById('recipe-version-label')
+  if (labelEl) {
+    version.label = labelEl.value.trim() || `做法 ${draft.versions.indexOf(version) + 1}`
+  }
+  const rawCalories = document.getElementById('recipe-calories')?.value.trim()
+  if (rawCalories !== undefined) {
+    version.calories =
+      rawCalories === '' ? categoryDefaultKcal(draft.category) : Number(rawCalories)
+    version.caloriesEstimated = rawCalories === '' ? true : Boolean(state.recipeCaloriesEstimated)
+  }
+  version.ingredients = [...document.querySelectorAll('#ingredient-list .ingredient-row')]
+    .map((row) => ({
+      name: row.querySelector('.ing-name')?.value.trim() || '',
+      amount: Number(row.querySelector('.ing-amount')?.value) || 0,
+      unit: row.querySelector('.ing-unit')?.value === '个' ? '个' : 'g',
+      price: Math.max(0, Number(row.querySelector('.ing-price')?.value) || 0),
+    }))
+    .filter((item) => item.name)
+  version.price = recipePrice(version)
+  version.note = document.getElementById('recipe-note')?.value || ''
+  version.updatedAt = Date.now()
 }
 
 function updateRecipePriceTotal() {
@@ -4885,49 +5194,183 @@ function updateRecipePriceTotal() {
   if (target) target.textContent = `¥${formatMoney(total)}`
 }
 
-function openRecipeDetail(id) {
+function recipeDetailSubHTML(recipe, version) {
+  const category = recipeCategory(recipe)
+  const calories = recipeCalories(version)
+  const price = recipePrice(version)
+  const multiple = (recipe.versions || []).length > 1
+  return `${esc(category)}${multiple ? ` · ${esc(version.label)}` : ''} · ${calories} kcal${version.caloriesEstimated ? '（参考）' : ''}${price > 0 ? ` · 食材 ¥${formatMoney(price)}` : ''}`
+}
+
+function recipeVersionTabsHTML(recipe, activeId) {
+  return `${(recipe.versions || [])
+    .map(
+      (version) =>
+        `<button type="button" class="recipe-version-tab ${String(version.id) === String(activeId) ? 'active' : ''}" data-action="recipe-detail-version" data-recipe-id="${recipe.id}" data-version="${esc(version.id)}" role="tab" aria-selected="${String(version.id) === String(activeId)}">
+          <span>${esc(version.label)}</span>
+          ${(recipe.versions || []).length > 1 && String(version.id) === String(recipe.primaryVersionId) ? '<em>首页</em>' : ''}
+        </button>`,
+    )
+    .join('')}<button type="button" class="recipe-version-tab add" data-action="add-recipe-version" data-id="${recipe.id}" aria-label="新增做法">${icon('plus')} 新做法</button>`
+}
+
+function recipeGalleryHTML(recipe, version) {
+  const images = version.images || []
+  if (!images.length) {
+    return `<div class="recipe-gallery-empty">${icon('image')}<span>这个做法还没有照片</span></div>`
+  }
+  const cover = recipe.image || ''
+  const isCover = images[0] === cover
+  return `<div class="recipe-gallery" data-gallery data-recipe-id="${recipe.id}" data-version-id="${esc(version.id)}" data-index="0">
+    <div class="recipe-gallery-viewport">
+      <div class="recipe-gallery-track" data-gallery-track>
+        ${images
+          .map(
+            (src, index) =>
+              `<div class="recipe-gallery-slide ${src === cover ? 'is-cover' : ''}" data-index="${index}">
+                <img src="${esc(src)}" alt="${esc(recipe.name)} · ${esc(version.label)} 照片 ${index + 1}" loading="lazy" />
+              </div>`,
+          )
+          .join('')}
+      </div>
+      ${images.length > 1
+        ? `<button type="button" class="recipe-gallery-nav prev" data-action="recipe-gallery-prev" aria-label="上一张">${icon('left')}</button>
+           <button type="button" class="recipe-gallery-nav next" data-action="recipe-gallery-next" aria-label="下一张">${icon('right')}</button>
+           <span class="recipe-gallery-count" data-gallery-count>1/${images.length}</span>`
+        : ''}
+    </div>
+    <div class="recipe-gallery-footer">
+      <div class="recipe-gallery-dots" data-gallery-dots>
+        ${images.length > 1
+          ? images
+              .map(
+                (_, index) =>
+                  `<button type="button" class="recipe-gallery-dot ${index === 0 ? 'active' : ''}" data-action="recipe-gallery-dot" data-index="${index}" aria-label="第 ${index + 1} 张"></button>`,
+              )
+              .join('')
+          : '<span></span>'}
+      </div>
+      <button type="button" class="recipe-gallery-cover-btn ${isCover ? 'is-cover' : ''}" data-action="set-recipe-cover" data-recipe-id="${recipe.id}" ${isCover ? 'disabled' : ''}>${isCover ? '当前封面' : '设为首页封面'}</button>
+    </div>
+  </div>`
+}
+
+function recipeVersionPanelHTML(recipe, version) {
+  const category = recipeCategory(recipe)
+  const calories = recipeCalories(version)
+  const price = recipePrice(version)
+  return `${recipeGalleryHTML(recipe, version)}
+    <div class="rd-meta">
+      <span class="rc-cat" style="background:${esc(categoryColor(category))};color:var(--ink)">${esc(category)}</span>
+      <span class="rc-kcal">${calories} kcal${version.caloriesEstimated ? ' · 参考' : ''}</span>
+      ${price > 0 ? `<span class="rc-price">食材 ¥${formatMoney(price)}</span>` : ''}
+    </div>
+    ${
+      (version.ingredients || []).length
+        ? `<div class="ingredients-block">
+            <h4>食材</h4>
+            ${version.ingredients
+              .map(
+                (item) => `<div class="ingredient-item"><span>${esc(item.name)}</span><span>${item.amount ? `${item.amount} ${item.unit}` : '适量'}</span>${Number(item.price) > 0 ? `<small class="ingredient-price">¥${formatMoney(item.price)}</small>` : ''}</div>`,
+              )
+              .join('')}
+            ${price > 0 ? `<div class="ingredient-total">食材合计 <strong>¥${formatMoney(price)}</strong></div>` : ''}
+          </div>`
+        : ''
+    }
+    <div class="recipe-notes">${esc(version.note || '这个做法还没有备注，下次做完可以补上。')}</div>`
+}
+
+function recipeDetailSubactionsHTML(recipe, version) {
+  return `${
+    (recipe.versions || []).length > 1 && String(version.id) !== String(recipe.primaryVersionId)
+      ? `<button type="button" class="recipe-text-btn" data-action="set-primary-version" data-id="${recipe.id}">设为首页做法</button>`
+      : ''
+  }<button type="button" class="recipe-text-btn danger" data-action="delete-recipe" data-id="${recipe.id}">删除整个菜谱</button>`
+}
+
+function openRecipeDetail(id, versionId) {
   const recipe = state.recipes.find((item) => String(item.id) === String(id))
   if (!recipe) return
-  const category = recipeCategory(recipe)
-  const calories = recipeCalories(recipe)
-  const price = recipePrice(recipe)
+  const version = recipeVersionById(recipe, versionId) || recipePrimaryVersion(recipe)
+  if (!version) return
+  state.recipeDetailVersionId = version.id
   openSheet(`
     <div class="sheet-head">
-      <div><h2 class="sheet-title">${esc(recipe.name)}</h2><p class="sheet-sub">${esc(category)} · ${calories} kcal${recipe.caloriesEstimated ? '（参考）' : ''}${price > 0 ? ` · 食材 ¥${formatMoney(price)}` : ''}</p></div>
+      <div><h2 class="sheet-title">${esc(recipe.name)}</h2><p class="sheet-sub" id="recipe-detail-sub">${recipeDetailSubHTML(recipe, version)}</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
-      ${
-        recipe.image
-          ? `<div class="recipe-detail"><img src="${esc(recipe.image)}" alt="${esc(recipe.name)}" /></div>`
-          : ''
-      }
-      <div class="rd-meta">
-        <span class="rc-cat" style="background:${esc(categoryColor(category))};color:var(--ink)">${esc(category)}</span>
-        <span class="rc-kcal">${calories} kcal${recipe.caloriesEstimated ? ' · 参考' : ''}</span>
-        ${price > 0 ? `<span class="rc-price">食材 ¥${formatMoney(price)}</span>` : ''}
+      <div class="recipe-version-tabs" id="recipe-detail-tabs">${recipeVersionTabsHTML(recipe, version.id)}</div>
+      <div id="recipe-detail-version">${recipeVersionPanelHTML(recipe, version)}</div>
+      ${(recipe.tags || []).length ? `<div class="rc-tags" style="margin-top:10px">${(recipe.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>` : ''}
+      <div class="recipe-detail-actions">
+        <button class="btn btn-soft" data-action="edit-recipe" data-id="${recipe.id}">${icon('edit')} 编辑当前做法</button>
+        <button class="btn btn-primary" data-action="add-recipe-version" data-id="${recipe.id}">${icon('plus')} 新做法</button>
       </div>
-      <div class="rc-tags" style="margin-top:10px">${(recipe.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>
-      ${
-        (recipe.ingredients || []).length
-          ? `<div class="ingredients-block">
-              <h4>食材</h4>
-              ${recipe.ingredients
-                .map(
-                  (item) => `<div class="ingredient-item"><span>${esc(item.name)}</span><span>${item.amount ? `${item.amount} ${item.unit}` : '适量'}</span>${Number(item.price) > 0 ? `<small class="ingredient-price">¥${formatMoney(item.price)}</small>` : ''}</div>`,
-                )
-                .join('')}
-              ${price > 0 ? `<div class="ingredient-total">食材合计 <strong>¥${formatMoney(price)}</strong></div>` : ''}
-            </div>`
-          : ''
-      }
-      <div class="recipe-notes">${esc(recipe.note || '还没有备注，下次做完可以补上做法。')}</div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="btn btn-soft" style="flex:1" data-action="edit-recipe" data-id="${recipe.id}">${icon('edit')} 编辑</button>
-        <button class="btn btn-ghost" style="flex:1" data-action="delete-recipe" data-id="${recipe.id}">${icon('trash')} 删除</button>
-      </div>
+      <div class="recipe-detail-subactions" id="recipe-detail-subactions">${recipeDetailSubactionsHTML(recipe, version)}</div>
     </div>
   `)
+  bindRecipeGallery(document.getElementById('recipe-detail-version'))
+  requestAnimationFrame(() => centerRecipeVersionTab())
+}
+
+function selectRecipeDetailVersion(recipeId, versionId) {
+  const recipe = state.recipes.find((item) => String(item.id) === String(recipeId))
+  const version = recipeVersionById(recipe, versionId)
+  if (!recipe || !version) return
+  state.recipeDetailVersionId = version.id
+  const sub = document.getElementById('recipe-detail-sub')
+  if (sub) sub.innerHTML = recipeDetailSubHTML(recipe, version)
+  const tabs = document.getElementById('recipe-detail-tabs')
+  if (tabs) tabs.innerHTML = recipeVersionTabsHTML(recipe, version.id)
+  const panel = document.getElementById('recipe-detail-version')
+  if (panel) {
+    panel.innerHTML = recipeVersionPanelHTML(recipe, version)
+    bindRecipeGallery(panel)
+  }
+  const subactions = document.getElementById('recipe-detail-subactions')
+  if (subactions) subactions.innerHTML = recipeDetailSubactionsHTML(recipe, version)
+  requestAnimationFrame(() => centerRecipeVersionTab())
+}
+
+function bindRecipeGallery(root = document) {
+  root.querySelectorAll('[data-gallery]').forEach((gallery) => {
+    if (gallery.dataset.bound === '1') return
+    gallery.dataset.bound = '1'
+    const track = gallery.querySelector('[data-gallery-track]')
+    if (!track) return
+    const slides = [...gallery.querySelectorAll('.recipe-gallery-slide')]
+    const dots = [...gallery.querySelectorAll('.recipe-gallery-dot')]
+    const counter = gallery.querySelector('[data-gallery-count]')
+    const coverButton = gallery.querySelector('[data-action="set-recipe-cover"]')
+    const update = () => {
+      const width = Math.max(1, track.clientWidth)
+      const index = Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / width)))
+      gallery.dataset.index = String(index)
+      dots.forEach((dot, dotIndex) => dot.classList.toggle('active', dotIndex === index))
+      if (counter) counter.textContent = `${index + 1}/${slides.length}`
+      if (coverButton) {
+        const currentIsCover = Boolean(slides[index]?.classList.contains('is-cover'))
+        coverButton.textContent = currentIsCover ? '当前封面' : '设为首页封面'
+        coverButton.classList.toggle('is-cover', currentIsCover)
+        coverButton.disabled = currentIsCover
+      }
+    }
+    track.addEventListener('scroll', () => requestAnimationFrame(update), { passive: true })
+    gallery.addEventListener('gallery-update', update)
+    update()
+  })
+}
+
+function centerRecipeVersionTab() {
+  const tabs = document.getElementById('recipe-detail-tabs')
+  const active = tabs?.querySelector('.recipe-version-tab.active')
+  if (!tabs || !active) return
+  tabs.scrollTo({
+    left: Math.max(0, active.offsetLeft - tabs.clientWidth / 2 + active.offsetWidth / 2),
+    behavior: 'smooth',
+  })
 }
 function posterRoundRect(ctx, x, y, width, height, radius) {
   const r = Math.min(radius, width / 2, height / 2)
@@ -5603,15 +6046,26 @@ async function addFoodServing(name) {
 function openRecipeServingEditor(id) {
   const recipe = state.recipes.find((item) => String(item.id) === String(id))
   if (!recipe) return
+  const versions = recipe.versions || []
+  const version = recipePrimaryVersion(recipe)
+  if (!version) return
   state.servingRecipeId = recipe.id
+  state.servingRecipeVersionId = version.id
   const meal = state.modalMeal || 'snack'
-  const per = recipeCalories(recipe)
+  const per = recipeCalories(version)
   openSheet(`
     <div class="sheet-head">
-      <div><h2 class="sheet-title">添加到${MEAL_LABELS[meal]}</h2><p class="sheet-sub">${esc(recipe.name)} · ${esc(recipeCategory(recipe))} · 每份 ${per} kcal</p></div>
+      <div><h2 class="sheet-title">添加到${MEAL_LABELS[meal]}</h2><p class="sheet-sub" id="recipe-serving-sub">${esc(recipe.name)} · ${esc(recipeCategory(recipe))}${versions.length > 1 ? ` · ${esc(version.label)}` : ''} · 每份 ${per} kcal</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
+      ${versions.length > 1
+        ? `<label class="field"><span>这次做的是哪个做法</span>
+            <select class="input" id="recipe-serving-version">
+              ${versions.map((item) => `<option value="${esc(item.id)}" ${String(item.id) === String(version.id) ? 'selected' : ''}>${esc(item.label)} · ${recipeCalories(item)} kcal</option>`).join('')}
+            </select>
+          </label>`
+        : ''}
       <label class="field"><span>份数（可填 0.5）</span>
         <input class="input" id="recipe-serving-qty" type="number" inputmode="decimal" min="0.1" max="99" step="0.1" value="1" />
       </label>
@@ -5633,16 +6087,26 @@ function openRecipeServingEditor(id) {
 
 function updateRecipeServingTotal() {
   const recipe = state.recipes.find((item) => String(item.id) === String(state.servingRecipeId))
+  const version =
+    recipeVersionById(recipe, state.servingRecipeVersionId) || recipePrimaryVersion(recipe)
   const input = document.getElementById('recipe-serving-qty')
   const label = document.getElementById('recipe-serving-total')
-  if (!recipe || !input || !label) return
+  if (!recipe || !version || !input || !label) return
   const qty = Number(input.value) || 0
-  label.textContent = String(Math.round(recipeCalories(recipe) * qty))
+  const per = recipeCalories(version)
+  label.textContent = String(Math.round(per * qty))
+  const sub = document.getElementById('recipe-serving-sub')
+  if (sub) {
+    sub.innerHTML = `${esc(recipe.name)} · ${esc(recipeCategory(recipe))}${(recipe.versions || []).length > 1 ? ` · ${esc(version.label)}` : ''} · 每份 ${per} kcal`
+  }
 }
 
 async function addRecipeServing(id) {
   const recipe = state.recipes.find((item) => String(item.id) === String(id))
   if (!recipe) return
+  const version =
+    recipeVersionById(recipe, state.servingRecipeVersionId) || recipePrimaryVersion(recipe)
+  if (!version) return
   const input = document.getElementById('recipe-serving-qty')
   const qty = Number(input?.value)
   if (!(qty >= 0.1 && qty <= 99)) {
@@ -5650,17 +6114,20 @@ async function addRecipeServing(id) {
     return
   }
   const meal = state.modalMeal || 'snack'
+  const withVersion = (recipe.versions || []).length > 1
   state.day.meals.push({
     id: uid(),
-    name: recipe.name,
+    name: withVersion ? `${recipe.name} · ${version.label}` : recipe.name,
     unit: '份',
-    kcal: recipeCalories(recipe),
+    kcal: recipeCalories(version),
     qty: round1(qty),
     meal,
     recipeId: recipe.id,
+    recipeVersionId: version.id,
   })
   await saveCurrentDay()
   state.servingRecipeId = null
+  state.servingRecipeVersionId = null
   closeSheet()
   render()
   toast(`已加入${MEAL_LABELS[meal]}`)
@@ -6069,65 +6536,238 @@ async function saveCustomExercise() {
 }
 
 async function saveRecipeFromForm() {
-  const name = document.getElementById('recipe-name')?.value.trim()
+  const draft = state.recipeDraft
+  if (!draft) return
+  captureRecipeFormDraft()
+  const name = draft.name.trim()
   if (!name) {
     toast('请填写菜名')
     return
   }
-  const category = document.getElementById('recipe-category')?.value || '荤菜'
-  if (!recipeCategoryLabels().includes(category)) {
+  if (!recipeCategoryLabels().includes(draft.category)) {
     toast('请选择品类')
     return
   }
-  const rawCalories = document.getElementById('recipe-calories')?.value.trim()
-  const calories = rawCalories === '' ? categoryDefaultKcal(category) : Number(rawCalories)
-  if (!(calories >= 0 && calories <= 5000)) {
-    toast('请输入 0–5000 kcal')
+  if (!draft.versions.length) {
+    toast('至少保留一个做法')
     return
   }
-  const caloriesEstimated = rawCalories === '' ? true : Boolean(state.recipeCaloriesEstimated)
-  const rawTags = document.getElementById('recipe-tags')?.value || ''
-  const tags = [...new Set(rawTags.split(/[,，\s]+/).map((tag) => tag.trim()).filter(Boolean))].slice(0, 8)
-  const ingredients = [...document.querySelectorAll('#ingredient-list .ingredient-row')]
-    .map((row) => ({
-      name: row.querySelector('.ing-name')?.value.trim() || '',
-      amount: Number(row.querySelector('.ing-amount')?.value) || 0,
-      unit: row.querySelector('.ing-unit')?.value === '个' ? '个' : 'g',
-      price: Math.max(0, Number(row.querySelector('.ing-price')?.value) || 0),
-    }))
-    .filter((item) => item.name)
-  const note = document.getElementById('recipe-note')?.value.trim() || ''
-  const existing = state.editingRecipeId
-    ? state.recipes.find((recipe) => String(recipe.id) === String(state.editingRecipeId))
-    : null
-  const image = state.pendingRecipeImage || existing?.image || ''
+  const invalidIndex = draft.versions.findIndex(
+    (version) => !Number.isFinite(version.calories) || version.calories < 0 || version.calories > 5000,
+  )
+  if (invalidIndex >= 0) {
+    const invalid = draft.versions[invalidIndex]
+    state.recipeFormVersionId = invalid.id
+    state.recipeFormPhotoIndex = 0
+    state.recipeCaloriesTouched = true
+    state.recipeCaloriesEstimated = false
+    renderRecipeFormSheet()
+    toast(`请检查「${invalid.label}」的热量（0–5000 kcal）`)
+    return
+  }
+  const versions = draft.versions.map((version, index) =>
+    normalizeRecipeVersion(version, index, draft, draft.category),
+  )
+  const primary =
+    versions.find((version) => String(version.id) === String(draft.primaryVersionId)) ||
+    versions[versions.length - 1]
+  draft.primaryVersionId = primary.id
+  const allImages = recipeAllImages({ versions })
+  let cover = draft.coverImage
+  if (!cover || !allImages.includes(cover)) {
+    cover = primary.images[0] || allImages[0] || ''
+  }
   const payload = {
     name,
-    category,
-    calories: Math.round(calories),
-    caloriesEstimated,
-    ingredients,
-    price: recipePrice({ ingredients }),
-    tags,
-    note,
-    image,
-    createdAt: existing?.createdAt || Date.now(),
+    category: draft.category,
+    tags: draft.tags,
+    versions,
+    primaryVersionId: primary.id,
+    image: cover,
+    coverImage: cover,
+    createdAt: draft.createdAt || Date.now(),
     updatedAt: Date.now(),
   }
-  if (existing) payload.id = existing.id
+  applyRecipePrimaryFields(payload)
+  if (draft.id) payload.id = draft.id
   await saveRecipe(payload)
   state.recipes = (await listRecipes())
     .map(normalizeRecipe)
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
   closeSheet()
   render()
-  toast(existing ? '菜品已更新' : '菜品已保存')
+  toast(draft.id ? '菜品已更新' : '菜品已保存')
+}
+
+function switchRecipeFormVersion(versionId) {
+  const draft = state.recipeDraft
+  const target = recipeVersionById(draft, versionId)
+  if (!draft || !target) return
+  captureRecipeFormDraft()
+  state.recipeFormVersionId = target.id
+  state.recipeFormPhotoIndex = 0
+  state.recipeCaloriesTouched = !target.caloriesEstimated
+  state.recipeCaloriesEstimated = Boolean(target.caloriesEstimated)
+  renderRecipeFormSheet()
+}
+
+function addRecipeFormVersion() {
+  const draft = state.recipeDraft
+  if (!draft) return
+  captureRecipeFormDraft()
+  const source = recipeDraftVersion()
+  const version = createDraftRecipeVersion(draft, source)
+  draft.versions.push(version)
+  draft.primaryVersionId = version.id
+  state.recipeFormVersionId = version.id
+  state.recipeFormPhotoIndex = 0
+  state.recipeCaloriesTouched = !version.caloriesEstimated
+  state.recipeCaloriesEstimated = Boolean(version.caloriesEstimated)
+  renderRecipeFormSheet()
+  toast('已新增做法，照片请重新添加')
+}
+
+function deleteRecipeFormVersion() {
+  const draft = state.recipeDraft
+  if (!draft || draft.versions.length <= 1) return
+  captureRecipeFormDraft()
+  const active = recipeDraftVersion()
+  if (!active) return
+  if (!confirm(`确定删除「${active.label}」这个做法吗？`)) return
+  const index = draft.versions.findIndex((version) => String(version.id) === String(active.id))
+  draft.versions.splice(index, 1)
+  if (String(draft.primaryVersionId) === String(active.id)) {
+    draft.primaryVersionId = draft.versions[draft.versions.length - 1].id
+  }
+  if (draft.coverImage && active.images.includes(draft.coverImage)) {
+    draft.coverImage = draft.versions.flatMap((version) => version.images)[0] || ''
+  }
+  const next = draft.versions[Math.max(0, index - 1)] || draft.versions[0]
+  state.recipeFormVersionId = next.id
+  state.recipeFormPhotoIndex = 0
+  state.recipeCaloriesTouched = !next.caloriesEstimated
+  state.recipeCaloriesEstimated = Boolean(next.caloriesEstimated)
+  renderRecipeFormSheet()
+  toast('做法已删除')
+}
+
+function selectRecipeFormPhoto(index) {
+  const version = recipeDraftVersion()
+  if (!version) return
+  captureRecipeFormDraft()
+  state.recipeFormPhotoIndex = Math.max(0, Math.min(index, version.images.length - 1))
+  renderRecipeFormSheet()
+}
+
+function setRecipeFormCover() {
+  const draft = state.recipeDraft
+  const version = recipeDraftVersion()
+  if (!draft || !version) return
+  captureRecipeFormDraft()
+  const image = version.images[state.recipeFormPhotoIndex]
+  if (!image) return
+  draft.coverImage = image
+  renderRecipeFormSheet()
+  toast('已设为首页封面')
+}
+
+function removeRecipeFormPhoto() {
+  const draft = state.recipeDraft
+  const version = recipeDraftVersion()
+  if (!draft || !version) return
+  captureRecipeFormDraft()
+  const index = Math.max(0, Math.min(Number(state.recipeFormPhotoIndex) || 0, version.images.length - 1))
+  const image = version.images[index]
+  if (!image) return
+  if (!confirm('确定删除这张照片吗？')) return
+  version.images.splice(index, 1)
+  if (draft.coverImage === image) {
+    draft.coverImage = draft.versions.flatMap((item) => item.images)[0] || ''
+  }
+  state.recipeFormPhotoIndex = Math.max(0, Math.min(index, version.images.length - 1))
+  renderRecipeFormSheet()
+  toast('照片已删除')
+}
+
+function recropRecipeFormPhoto() {
+  const draft = state.recipeDraft
+  const version = recipeDraftVersion()
+  const index = Math.max(0, Math.min(Number(state.recipeFormPhotoIndex) || 0, (version?.images.length || 1) - 1))
+  const source = version?.images[index]
+  if (!draft || !source) {
+    toast('先选择一张照片')
+    return
+  }
+  captureRecipeFormDraft()
+  openCropTool(source, {
+    onConfirm: async (cropped) => {
+      const currentDraft = state.recipeDraft
+      const current = recipeDraftVersion()
+      if (!currentDraft || !current) return
+      const old = current.images[index]
+      current.images[index] = cropped
+      if (currentDraft.coverImage === old) currentDraft.coverImage = cropped
+      renderRecipeFormSheet()
+      toast('照片已更新')
+    },
+  })
+}
+
+async function setRecipeDetailCover(recipeId) {
+  const recipe = state.recipes.find((item) => String(item.id) === String(recipeId))
+  const gallery = document.querySelector('#recipe-detail-version [data-gallery]')
+  if (!recipe || !gallery) return
+  const version = recipeVersionById(recipe, gallery.dataset.versionId)
+  const track = gallery.querySelector('[data-gallery-track]')
+  const index = Math.max(
+    0,
+    Math.min(
+      (version?.images.length || 1) - 1,
+      Math.round((track?.scrollLeft || 0) / Math.max(1, track?.clientWidth || 1)),
+    ),
+  )
+  const image = version?.images[index]
+  if (!image) return
+  if (image === recipe.image) {
+    toast('已经是首页封面')
+    return
+  }
+  recipe.image = image
+  recipe.coverImage = image
+  await saveRecipe({ ...recipe })
+  gallery.querySelectorAll('.recipe-gallery-slide').forEach((slide, slideIndex) => {
+    slide.classList.toggle('is-cover', version.images[slideIndex] === image)
+  })
+  gallery.dispatchEvent(new Event('gallery-update'))
+  render()
+  toast('已设为首页封面')
+}
+
+async function setRecipePrimaryVersion(recipeId, versionId) {
+  const recipe = state.recipes.find((item) => String(item.id) === String(recipeId))
+  const version = recipeVersionById(recipe, versionId)
+  if (!recipe || !version) return
+  recipe.primaryVersionId = version.id
+  applyRecipePrimaryFields(recipe)
+  await saveRecipe({ ...recipe })
+  const tabs = document.getElementById('recipe-detail-tabs')
+  if (tabs) tabs.innerHTML = recipeVersionTabsHTML(recipe, version.id)
+  const subactions = document.getElementById('recipe-detail-subactions')
+  if (subactions) subactions.innerHTML = recipeDetailSubactionsHTML(recipe, version)
+  requestAnimationFrame(() => centerRecipeVersionTab())
+  render()
+  toast(`已把「${version.label}」设为首页做法`)
 }
 
 async function deleteRecipe(id) {
   const recipe = state.recipes.find((item) => String(item.id) === String(id))
   if (!recipe) return
-  if (!confirm(`确定删除「${recipe.name}」吗？`)) return
+  const versionCount = (recipe.versions || []).length
+  const question =
+    versionCount > 1
+      ? `确定删除「${recipe.name}」和全部 ${versionCount} 个做法吗？`
+      : `确定删除「${recipe.name}」吗？`
+  if (!confirm(question)) return
   await removeRecipe(recipe.id)
   state.recipes = (await listRecipes())
     .map(normalizeRecipe)
@@ -6528,10 +7168,22 @@ function readFileAsDataUrl(file) {
 }
 
 async function handleRecipeImage(file) {
-  if (!file) return
+  if (!file || !state.recipeDraft) return
   try {
+    captureRecipeFormDraft()
     const dataUrl = await readFileAsDataUrl(file)
-    openCropTool(dataUrl)
+    openCropTool(dataUrl, {
+      onConfirm: async (cropped) => {
+        const draft = state.recipeDraft
+        const version = recipeDraftVersion()
+        if (!draft || !version) return
+        version.images.push(cropped)
+        state.recipeFormPhotoIndex = version.images.length - 1
+        if (!draft.coverImage) draft.coverImage = cropped
+        renderRecipeFormSheet()
+        toast('照片已添加')
+      },
+    })
   } catch {
     toast('图片读取失败，请换一张试试')
   }
@@ -6840,16 +7492,7 @@ async function confirmCrop() {
   context.drawImage(image, sx, sy, sw, sh, 0, 0, outWidth, outHeight)
   const dataUrl = canvas.toDataURL('image/jpeg', 0.9)
   closeCropTool()
-  if (target === 'sticker') {
-    await onConfirm?.(dataUrl)
-    return
-  }
-  state.pendingRecipeImage = dataUrl
-  const preview = document.getElementById('recipe-preview')
-  if (preview) {
-    preview.innerHTML = `<img src="${esc(dataUrl)}" alt="菜品照片" style="width:100%;max-height:220px;object-fit:cover" />`
-  }
-  toast('图片已裁剪')
+  if (onConfirm) await onConfirm(dataUrl)
 }
 
 function rotateCrop() {
@@ -7312,19 +7955,43 @@ document.addEventListener('click', async (event) => {
   }
 
   if (action === 'choose-recipe-image') {
+    if (state.recipeDraft) captureRecipeFormDraft()
     document.getElementById('recipe-image')?.click()
     return
   }
 
-  if (action === 'recrop-image') {
-    const source =
-      state.pendingRecipeImage ||
-      document.querySelector('#recipe-preview img')?.getAttribute('src')
-    if (!source) {
-      toast('先选择一张图片再调整')
-      return
-    }
-    openCropTool(source)
+  if (action === 'form-switch-version') {
+    switchRecipeFormVersion(el.dataset.version)
+    return
+  }
+
+  if (action === 'form-add-version') {
+    addRecipeFormVersion()
+    return
+  }
+
+  if (action === 'form-delete-version') {
+    deleteRecipeFormVersion()
+    return
+  }
+
+  if (action === 'form-select-photo') {
+    selectRecipeFormPhoto(Number(el.dataset.index))
+    return
+  }
+
+  if (action === 'form-set-cover') {
+    setRecipeFormCover()
+    return
+  }
+
+  if (action === 'form-remove-photo') {
+    removeRecipeFormPhoto()
+    return
+  }
+
+  if (action === 'form-recrop-photo') {
+    recropRecipeFormPhoto()
     return
   }
 
@@ -8291,8 +8958,52 @@ document.addEventListener('click', async (event) => {
     return
   }
 
+  if (action === 'recipe-detail-version') {
+    selectRecipeDetailVersion(el.dataset.recipeId, el.dataset.version)
+    return
+  }
+
+  if (action === 'recipe-gallery-prev' || action === 'recipe-gallery-next') {
+    const gallery = el.closest('[data-gallery]')
+    const track = gallery?.querySelector('[data-gallery-track]')
+    if (track) {
+      track.scrollBy({
+        left: (action === 'recipe-gallery-prev' ? -1 : 1) * track.clientWidth,
+        behavior: 'smooth',
+      })
+    }
+    return
+  }
+
+  if (action === 'recipe-gallery-dot') {
+    const gallery = el.closest('[data-gallery]')
+    const track = gallery?.querySelector('[data-gallery-track]')
+    if (track) {
+      track.scrollTo({
+        left: (Number(el.dataset.index) || 0) * track.clientWidth,
+        behavior: 'smooth',
+      })
+    }
+    return
+  }
+
+  if (action === 'set-recipe-cover') {
+    await setRecipeDetailCover(el.dataset.recipeId)
+    return
+  }
+
+  if (action === 'set-primary-version') {
+    await setRecipePrimaryVersion(el.dataset.id, state.recipeDetailVersionId)
+    return
+  }
+
+  if (action === 'add-recipe-version') {
+    openRecipeForm(el.dataset.id, state.recipeDetailVersionId, { addVersion: true })
+    return
+  }
+
   if (action === 'edit-recipe') {
-    openRecipeForm(el.dataset.id)
+    openRecipeForm(el.dataset.id, state.recipeDetailVersionId)
     return
   }
 
@@ -8415,6 +9126,11 @@ document.addEventListener('change', async (event) => {
     }
     return
   }
+  if (event.target.id === 'recipe-serving-version') {
+    state.servingRecipeVersionId = event.target.value
+    updateRecipeServingTotal()
+    return
+  }
   if (event.target.id === 'recipe-image') {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -8455,6 +9171,11 @@ document.addEventListener('input', (event) => {
     updateRecipeServingTotal()
     return
   }
+  if (event.target.id === 'recipe-serving-version') {
+    state.servingRecipeVersionId = event.target.value
+    updateRecipeServingTotal()
+    return
+  }
   if (event.target.id === 'food-serving-qty') {
     updateFoodServingTotal()
     return
@@ -8491,6 +9212,10 @@ document.addEventListener('input', (event) => {
     state.recipeCaloriesTouched = true
     state.recipeCaloriesEstimated = false
     setRecipeKcalHint(false)
+  }
+  if (event.target.id === 'recipe-version-label') {
+    const tabLabel = document.querySelector('#modal-root .recipe-version-tab.active > span')
+    if (tabLabel) tabLabel.textContent = event.target.value.trim() || '做法'
   }
 })
 
