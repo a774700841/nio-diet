@@ -375,13 +375,15 @@ function keepCenterComponents(mask, width, height, minArea, largestOnly = false,
   return out
 }
 
-function candidateScore(mask, width, height, threshold) {
+function candidateScore(mask, width, height, threshold, lab = null, edges = null) {
   const total = width * height
   let area = 0
   let center = 0
   let centerTotal = 0
   let border = 0
   let borderTotal = 0
+  let chromaSum = 0
+  let edgeSum = 0
   const cx0 = width * 0.2
   const cx1 = width * 0.8
   const cy0 = height * 0.2
@@ -390,7 +392,15 @@ function candidateScore(mask, width, height, threshold) {
     for (let x = 0; x < width; x += 1) {
       const index = y * width + x
       const on = mask[index]
-      if (on) area += 1
+      if (on) {
+        area += 1
+        if (lab) {
+          const a = lab[index * 3 + 1]
+          const b = lab[index * 3 + 2]
+          chromaSum += Math.sqrt(a * a + b * b)
+        }
+        if (edges) edgeSum += edges[index]
+      }
       if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) {
         centerTotal += 1
         if (on) center += 1
@@ -404,14 +414,17 @@ function candidateScore(mask, width, height, threshold) {
   const areaRatio = area / total
   const centerCoverage = center / Math.max(1, centerTotal)
   const borderRatio = border / Math.max(1, borderTotal)
+  const chroma = area && lab ? chromaSum / area : 0
+  const edgeMean = area && edges ? edgeSum / area : 0
   const listed = components(mask, width, height).sort((a, b) => b.area - a.area)
   const largest = listed.length ? listed[0].area / Math.max(1, area) : 0
   let score = centerCoverage * 2.4 + largest * 0.7 + threshold * 0.35
+  score += clamp01(chroma / 58) * 0.22 + clamp01(edgeMean * 2.2) * 0.08
   score -= borderRatio * 0.6
   if (areaRatio < 0.07) score -= 1.2
   if (areaRatio > 0.72) score -= (areaRatio - 0.72) * 6
   if (centerCoverage < 0.2) score -= 1.5
-  return { score, areaRatio, centerCoverage, borderRatio, largest }
+  return { score, areaRatio, centerCoverage, borderRatio, largest, chroma, edgeMean }
 }
 
 function foodMask(lab, width, height, distanceMap, gray, edges, edgeDensity, centerPrior, closeRadius = 4, extraClose = null, useHull = true) {
@@ -444,7 +457,7 @@ function foodMask(lab, width, height, distanceMap, gray, edges, edgeDensity, cen
     mask = closeMask(mask, width, height, Math.max(2, closeRadius))
     mask = fillHoles(mask, width, height)
     mask = keepCenterComponents(mask, width, height, Math.max(70, width * height * 0.002), false, 0.4)
-    const metrics = candidateScore(mask, width, height, threshold)
+    const metrics = candidateScore(mask, width, height, threshold, lab, edges)
     candidates.push({ threshold, ...metrics })
     if (!best || metrics.score > best.metrics.score) best = { mask, metrics, threshold }
   }
@@ -460,11 +473,11 @@ function foodMask(lab, width, height, distanceMap, gray, edges, edgeDensity, cen
     mask = fillHoles(mask, width, height)
     mask = keepCenterComponents(mask, width, height, Math.max(70, width * height * 0.002), false, 0.4)
     best.mask = mask
-    best.metrics = candidateScore(mask, width, height, best.threshold)
+    best.metrics = candidateScore(mask, width, height, best.threshold, lab, edges)
   }
   if (useHull) {
     const hull = hullMask(best.mask, width, height)
-    const hullMetrics = candidateScore(hull, width, height, best.threshold)
+    const hullMetrics = candidateScore(hull, width, height, best.threshold, lab, edges)
     if (hullMetrics.areaRatio < 0.85 && hullMetrics.centerCoverage >= 0.25) {
       best.mask = hull
       best.metrics = hullMetrics
@@ -541,7 +554,7 @@ function subjectMask(lab, width, height, clusters, edges) {
   mask = keepCenterComponents(mask, width, height, Math.max(100, width * height * 0.003), true)
   mask = morphology(mask, width, height, 1, true)
   mask = fillHoles(mask, width, height)
-  const metrics = candidateScore(mask, width, height, 0.5)
+  const metrics = candidateScore(mask, width, height, 0.5, lab, edges)
   if (metrics.areaRatio < 0.03 || metrics.centerCoverage < 0.18) return null
   return { mask, metrics, threshold: 0.5 }
 }

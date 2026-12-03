@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.51'
+} from './data.js?v=3.52'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.51'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.51'
+} from './db.js?v=3.52'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.52'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.51'
+const APP_VERSION = '3.52'
 
 const state = {
   tab: 'today',
@@ -1021,7 +1021,9 @@ function openSheet(html) {
   root.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`
   document.body.classList.add('modal-open')
   setTimeout(() => {
-    const input = root.querySelector('input:not([type="file"]), textarea')
+    const input = root.querySelector(
+      'input:not([type="file"]):not([data-no-autofocus]), textarea:not([data-no-autofocus])',
+    )
     if (input) input.focus({ preventScroll: true })
   }, 220)
 }
@@ -5042,22 +5044,25 @@ function recipeFormHTML() {
   const coverFromOtherVersion = Boolean(cover && !version.images.includes(cover))
   return `
     <div class="sheet-head">
-      <div><h2 class="sheet-title">${draft.id ? '编辑菜品' : '添加菜品'}</h2><p class="sheet-sub">${versions.length > 1 ? `${versions.length} 种做法 · ` : ''}照片会压缩后保存在手机本地</p></div>
+      <div><h2 class="sheet-title">${draft.id ? '编辑菜品' : '添加菜品'}</h2><p class="sheet-sub">${versions.length > 1 ? `${versions.length} 种做法 · ` : ''}照片会压缩后保存在本地</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
-    <div class="sheet-body">
-      <label class="field"><span>菜名</span><input class="input" id="recipe-name" value="${esc(draft.name)}" placeholder="例如：红烧肉、清炒时蔬、奶茶" maxlength="40" /></label>
-      <label class="field"><span>品类</span>
-        <select class="input" id="recipe-category">
-          ${state.recipeCategories.map((item) => `<option value="${item.label}" ${item.label === draft.category ? 'selected' : ''}>${item.label}</option>`).join('')}
-        </select>
-      </label>
-      <label class="field"><span>标签</span><input class="input" id="recipe-tags" value="${esc(draft.tags.join('，'))}" placeholder="家常，快手，下饭" maxlength="60" /></label>
+    <div class="sheet-body recipe-form">
+      <section class="recipe-form-card recipe-form-basic">
+        <div class="recipe-form-head"><h3>基本信息</h3><span>菜谱首页显示</span></div>
+        <label class="field"><span>菜名</span><input class="input" id="recipe-name" value="${esc(draft.name)}" placeholder="例如：红烧肉、清炒时蔬、奶茶" maxlength="40" /></label>
+        <label class="field"><span>品类</span>
+          <select class="input" id="recipe-category">
+            ${state.recipeCategories.map((item) => `<option value="${item.label}" ${item.label === draft.category ? 'selected' : ''}>${item.label}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field"><span>标签</span><input class="input" id="recipe-tags" value="${esc(draft.tags.join('，'))}" placeholder="家常，快手，下饭" maxlength="60" /></label>
+      </section>
 
-      <div class="recipe-version-section">
+      <div class="recipe-form-version-bar">
         <div class="recipe-version-head">
           <span>做法</span>
-          <em>每个做法独立记录食材、价格、热量和照片</em>
+          <em>${versions.length} 个 · 点标签切换</em>
         </div>
         <div class="recipe-version-tabs">
           ${versions
@@ -5070,30 +5075,20 @@ function recipeFormHTML() {
         </div>
       </div>
 
-      <div class="form-grid">
-        <label class="field"><span>做法名称</span>
-          <input class="input" id="recipe-version-label" value="${esc(version.label)}" placeholder="例如：蒜蓉版、少油版" maxlength="20" />
-        </label>
-        <label class="field"><span>每份热量（kcal）</span>
-          <input class="input" id="recipe-calories" type="number" inputmode="numeric" min="0" max="5000" value="${Math.round(Number(version.calories) || 0)}" />
-        </label>
-      </div>
-      <p class="tiny" id="recipe-kcal-hint" style="margin:-4px 0 0">${version.caloriesEstimated ? '已按常见菜品/分类填入参考值，可以手动修改。' : '手动填写的热量。'}</p>
-
-      <div class="field">
-        <span>食材</span>
-        <div class="ingredient-head" aria-hidden="true">
-          <span>名称</span><span>数量</span><span>单位</span><span>价格</span><span></span>
+      <section class="recipe-form-card recipe-form-version-fields">
+        <div class="form-grid">
+          <label class="field"><span>做法名称</span>
+            <input class="input" id="recipe-version-label" value="${esc(version.label)}" placeholder="例如：蒜蓉版、少油版" maxlength="20" />
+          </label>
+          <label class="field"><span>每份热量（kcal）</span>
+            <input class="input" id="recipe-calories" type="number" inputmode="numeric" min="0" max="5000" value="${Math.round(Number(version.calories) || 0)}" />
+          </label>
         </div>
-        <div class="ingredient-list" id="ingredient-list">${version.ingredients.map(ingredientRowMarkup).join('') || ingredientRowMarkup()}</div>
-        <button type="button" class="btn btn-soft btn-sm" style="margin-top:8px" data-action="add-ingredient">${icon('plus')} 添加食材</button>
-        <div class="recipe-price-total">食材合计 <strong id="recipe-price-total-value">¥0</strong></div>
-      </div>
+        <p class="tiny recipe-form-hint" id="recipe-kcal-hint">${version.caloriesEstimated ? '已按常见菜品/分类填入参考值，可以手动修改。' : '手动填写的热量。'}</p>
+      </section>
 
-      <label class="field"><span>备注 / 做法</span><textarea class="input" id="recipe-note" placeholder="可以写做法、口味、下次想改进的地方">${esc(version.note)}</textarea></label>
-
-      <div class="field">
-        <span>做法照片</span>
+      <section class="recipe-form-card">
+        <div class="recipe-form-head"><h3>做法照片</h3><span>可多张 · 详情页左右滑</span></div>
         <div class="recipe-cover-bar">
           <span class="recipe-cover-label">首页封面</span>
           ${cover ? `<img src="${esc(cover)}" alt="首页封面" />` : `<span class="recipe-cover-empty">${version.images.length ? '保存时使用第一张照片' : '还没有照片'}</span>`}
@@ -5118,13 +5113,28 @@ function recipeFormHTML() {
               <button type="button" class="mini-btn danger" data-action="form-remove-photo">${icon('trash')} 删除</button>
             </div>`
           : ''}
-        <p class="tiny" style="margin:6px 0 0">详情页可左右滑动照片；首页封面可以从任意做法的照片里选。</p>
+        <p class="tiny recipe-form-hint">左右滑动查看照片；首页封面可以从任意做法选择。</p>
         <input id="recipe-image" type="file" accept="image/*" style="display:none" />
-      </div>
+      </section>
 
-      ${versions.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:10px;color:var(--rose)" data-action="form-delete-version">${icon('trash')} 删除当前做法</button>` : ''}
-      <button class="btn btn-primary btn-block" style="margin-top:16px" data-action="save-recipe">${icon('check')} 保存菜品</button>
-      <p class="tiny" style="margin:6px 0 0;text-align:center">保存后可在详情页切换做法</p>
+      <section class="recipe-form-card">
+        <div class="recipe-form-head"><h3>食材</h3><span>合计 <strong id="recipe-price-total-value">¥0</strong></span></div>
+        <div class="ingredient-head" aria-hidden="true">
+          <span>名称</span><span>数量</span><span>单位</span><span>价格</span><span></span>
+        </div>
+        <div class="ingredient-list" id="ingredient-list">${version.ingredients.map(ingredientRowMarkup).join('') || ingredientRowMarkup()}</div>
+        <button type="button" class="recipe-add-ingredient" data-action="add-ingredient">${icon('plus')} 添加食材</button>
+      </section>
+
+      <section class="recipe-form-card">
+        <div class="recipe-form-head"><h3>备注 / 做法</h3><span>下次参考</span></div>
+        <textarea class="input recipe-form-note" id="recipe-note" aria-label="备注 / 做法" placeholder="可以写做法、口味、下次想改进的地方">${esc(version.note)}</textarea>
+      </section>
+
+      ${versions.length > 1 ? `<button type="button" class="recipe-form-delete-version" data-action="form-delete-version">${icon('trash')} 删除当前做法</button>` : ''}
+    </div>
+    <div class="sheet-footer recipe-form-footer">
+      <button class="btn btn-primary btn-block" data-action="save-recipe">${icon('check')} 保存菜品</button>
     </div>
   `
 }
@@ -6869,7 +6879,7 @@ function openWheelPicker(category = '全部') {
   state.wheelSpinning = false
   openSheet(`
     <div class="sheet-head">
-      <div><h2 class="sheet-title">今天吃什么</h2><p class="sheet-sub">转动转盘，交给运气</p></div>
+      <div><h2 class="sheet-title">今天吃什么</h2><p class="sheet-sub">转一道菜，或按热量自动配一组</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
@@ -6885,6 +6895,17 @@ function openWheelPicker(category = '全部') {
           })
           .join('')}
       </div>
+      <div class="wheel-target-card">
+        <div class="wheel-target-head"><span>目标热量</span><em>留空则随机转一道菜</em></div>
+        <div class="wheel-target-row">
+          <input class="input" id="wheel-target" type="number" inputmode="numeric" min="0" max="5000" step="10" placeholder="例如 600" data-no-autofocus />
+          <span>kcal</span>
+        </div>
+        <div class="chips wheel-target-chips">
+          ${[300, 400, 500, 600, 700, 800].map((value) => `<button type="button" class="chip" data-action="wheel-target-quick" data-value="${value}">${value}</button>`).join('')}
+        </div>
+        <p class="wheel-target-hint">会自动组合几道菜，尽量接近目标；有小误差是正常的。</p>
+      </div>
       <div class="wheel-stage">
         <div class="wheel-pointer"></div>
         <canvas id="wheel-canvas"></canvas>
@@ -6893,7 +6914,10 @@ function openWheelPicker(category = '全部') {
       <div id="wheel-result"></div>
     </div>
   `)
-  setTimeout(drawWheel, 40)
+  setTimeout(() => {
+    drawWheel()
+    updateWheelTargetUI()
+  }, 40)
 }
 
 function showWheelResult(recipe) {
@@ -6916,6 +6940,127 @@ function showWheelResult(recipe) {
       <button class="btn btn-soft" data-action="spin-wheel">再转一次</button>
       <button class="btn btn-primary" data-action="view-recipe" data-id="${recipe.id}">查看详情</button>
     </div>`
+  requestAnimationFrame(() => result.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+}
+
+function shuffleList(list) {
+  const out = list.slice()
+  for (let index = out.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1))
+    ;[out[index], out[swap]] = [out[swap], out[index]]
+  }
+  return out
+}
+
+function buildWheelCombo(target) {
+  const pool = wheelRecipes()
+    .map((recipe) => ({ recipe, per: recipeCalories(recipe) }))
+    .filter((item) => item.per > 0)
+  if (!pool.length) return null
+  const maxItems = Math.max(1, Math.min(5, Math.ceil(target / 240)))
+  const idealCount = Math.max(1, Math.min(5, Math.round(target / 280)))
+  const portions = [0.5, 1, 1.5, 2]
+  const candidates = []
+  for (let attempt = 0; attempt < 520; attempt += 1) {
+    const count = 1 + Math.floor(Math.random() * Math.min(maxItems, pool.length))
+    const chosen = shuffleList(pool).slice(0, count)
+    const items = chosen.map((item) => ({ recipe: item.recipe, per: item.per, portion: 1 }))
+    const last = items[items.length - 1]
+    if (last) {
+      const others = items.slice(0, -1).reduce((sum, item) => sum + item.per * item.portion, 0)
+      let bestPortion = 1
+      let bestError = Infinity
+      for (const portion of portions) {
+        const error =
+          Math.abs(others + last.per * portion - target) +
+          (portion > 2 ? 3 : 0) +
+          (portion < 0.75 ? 2 : 0)
+        if (error < bestError) {
+          bestError = error
+          bestPortion = portion
+        }
+      }
+      last.portion = bestPortion
+    }
+    if (items.length > 1 && Math.random() < 0.4) {
+      const item = items[Math.floor(Math.random() * items.length)]
+      item.portion = portions[Math.floor(Math.random() * portions.length)]
+    }
+    const detailed = items.map((item) => ({
+      recipe: item.recipe,
+      portion: round1(item.portion),
+      kcal: Math.round(item.per * item.portion),
+    }))
+    const total = detailed.reduce((sum, item) => sum + item.kcal, 0)
+    const diff = Math.abs(total - target)
+    const categories = new Set(detailed.map((item) => recipeCategory(item.recipe)))
+    const countPenalty =
+      Math.abs(detailed.length - idealCount) * 14 + Math.max(0, detailed.length - idealCount) * 4
+    const diversityPenalty = detailed.length > 1 && categories.size === 1 ? 22 : 0
+    const overPenalty = Math.max(0, total - target) * 0.22
+    const smallPenalty = detailed.some((item) => item.portion < 1) ? 4 : 0
+    candidates.push({
+      items: detailed,
+      total,
+      diff,
+      score: diff + countPenalty + diversityPenalty + overPenalty + smallPenalty,
+    })
+  }
+  candidates.sort((a, b) => a.score - b.score)
+  const best = candidates[0]
+  if (!best) return null
+  const close = candidates.filter((candidate) => candidate.score <= best.score + 10).slice(0, 10)
+  return close[Math.floor(Math.random() * close.length)] || best
+}
+
+function showWheelComboResult(combo, target) {
+  const result = document.getElementById('wheel-result')
+  if (!result) return
+  const mainSpin = document.querySelector('.wheel-spin')
+  if (mainSpin) mainSpin.style.display = 'none'
+  const diff = combo.total - target
+  const diffText =
+    diff === 0 ? '刚好达标' : diff > 0 ? `多 ${diff} kcal` : `少 ${Math.abs(diff)} kcal`
+  result.innerHTML = `<div class="wheel-combo-card">
+      <div class="wheel-combo-head">
+        <div><strong>${combo.total} kcal</strong><span>目标 ${target} kcal · ${diffText}</span></div>
+        <em>${combo.items.length} 样</em>
+      </div>
+      <div class="wheel-combo-list">
+        ${combo.items
+          .map(
+            (item) => `<button type="button" class="wheel-combo-item" data-action="view-recipe" data-id="${item.recipe.id}">
+              <span class="wheel-combo-thumb">${
+                item.recipe.image
+                  ? `<img src="${esc(item.recipe.image)}" alt="${esc(item.recipe.name)}" loading="lazy" />`
+                  : `<div class="rc-placeholder">${icon('image')}</div>`
+              }</span>
+              <span class="wheel-combo-info">
+                <strong>${esc(item.recipe.name)}</strong>
+                <small>${item.portion} 份 · ${item.kcal} kcal</small>
+              </span>
+              ${icon('right')}
+            </button>`,
+          )
+          .join('')}
+      </div>
+    </div>
+    <div class="action-row" style="margin-top:10px">
+      <button class="btn btn-soft" data-action="spin-wheel">换一组</button>
+      <button class="btn btn-ghost" data-action="close-modal">完成</button>
+    </div>`
+  requestAnimationFrame(() => result.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+}
+
+function updateWheelTargetUI() {
+  const input = document.getElementById('wheel-target')
+  if (!input) return
+  const target = Math.max(0, Number(input.value) || 0)
+  const spin = document.querySelector('.wheel-spin')
+  if (spin) spin.textContent = target > 0 ? '按热量配一组' : '开始转'
+  document.querySelectorAll('.wheel-target-chips .chip').forEach((chip) => {
+    chip.classList.toggle('active', Number(chip.dataset.value) === target)
+  })
 }
 
 function spinWheel() {
@@ -6927,10 +7072,11 @@ function spinWheel() {
   }
   const canvas = document.getElementById('wheel-canvas')
   if (!canvas) return
+  const target = Math.max(0, Math.round(Number(document.getElementById('wheel-target')?.value) || 0))
   state.wheelSpinning = true
   const from = state.wheelRotation || 0
   const extra = Math.PI * 2 * 6 + Math.random() * Math.PI * 2
-  const duration = 3200
+  const duration = target > 0 ? 1600 : 3200
   const started = performance.now()
   const result = document.getElementById('wheel-result')
   if (result) result.innerHTML = ''
@@ -6949,6 +7095,13 @@ function spinWheel() {
       return
     }
     state.wheelSpinning = false
+    if (target > 0) {
+      const combo = buildWheelCombo(target)
+      if (combo) {
+        showWheelComboResult(combo, target)
+        return
+      }
+    }
     const segment = (Math.PI * 2) / recipes.length
     const raw = ((-state.wheelRotation % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
     const index = Math.floor(raw / segment) % recipes.length
@@ -7554,6 +7707,7 @@ function openBrushTool(maskData, options = {}) {
         <button class="close-btn" data-action="brush-cancel" aria-label="关闭">×</button>
       </div>
       <div class="brush-stage"><canvas id="brush-canvas"></canvas></div>
+      <button type="button" class="btn btn-soft btn-block brush-auto" data-action="brush-auto">${icon('sparkle')} 智能识别菜品区域</button>
       <div class="brush-tools">
         <button class="chip" data-action="brush-mode" data-mode="keep">保留涂抹</button>
         <button class="chip active" data-action="brush-mode" data-mode="erase">擦除</button>
@@ -7562,7 +7716,7 @@ function openBrushTool(maskData, options = {}) {
       <label class="brush-size">笔刷大小
         <input id="brush-size" type="range" min="12" max="100" step="1" value="46" />
       </label>
-      <p class="brush-hint">「保留涂抹」把少掉的部分补回来；「擦除」去掉多余的盘子或背景。完成后会重新生成白边贴纸。</p>
+      <p class="brush-hint">已自动识别菜品区域，红色是要去掉的部分；可点「智能识别」重新识别，或手动补涂/擦除。完成后会重新生成白边贴纸。</p>
       <div class="action-row" style="margin-top:12px">
         <button class="btn btn-ghost" data-action="brush-cancel">取消</button>
         <button class="btn btn-primary" data-action="brush-confirm">${icon('check')} 完成涂抹</button>
@@ -7710,11 +7864,52 @@ function paintBrush(clientX, clientY) {
   drawBrush()
 }
 
+function resizeMask(mask, sourceWidth, sourceHeight, targetWidth, targetHeight) {
+  const out = new Uint8Array(targetWidth * targetHeight)
+  for (let y = 0; y < targetHeight; y += 1) {
+    const sourceY = Math.min(sourceHeight - 1, Math.floor(((y + 0.5) * sourceHeight) / targetHeight))
+    for (let x = 0; x < targetWidth; x += 1) {
+      const sourceX = Math.min(sourceWidth - 1, Math.floor(((x + 0.5) * sourceWidth) / targetWidth))
+      out[y * targetWidth + x] = mask[sourceY * sourceWidth + sourceX] || 0
+    }
+  }
+  return out
+}
+
+async function autoBrushMask() {
+  if (!brushState) return
+  if (brushState.history.length) {
+    const overwrite = confirm('重新智能识别会覆盖当前涂抹，继续吗？')
+    if (!overwrite) return
+  }
+  const source = brushState.source || brushState.preview
+  if (!source) {
+    toast('没有可识别的图片')
+    return
+  }
+  toast('正在识别菜品区域…')
+  const auto = await makeFoodSticker(source)
+  if (!brushState) return
+  if (!auto.ok || !auto.mask) {
+    toast('自动识别没成功，请手动涂抹')
+    return
+  }
+  const mask =
+    auto.width === brushState.width && auto.height === brushState.height
+      ? auto.mask
+      : resizeMask(auto.mask, auto.width, auto.height, brushState.width, brushState.height)
+  brushState.history.push(Uint8Array.from(brushState.mask))
+  if (brushState.history.length > 24) brushState.history.shift()
+  brushState.mask = Uint8Array.from(mask)
+  refreshBrushOverlay()
+  toast('已自动识别菜品区域')
+}
+
 function undoBrush() {
   if (!brushState) return
   const snapshot = brushState.history.pop()
   if (!snapshot) {
-    toast('没有可撤销的步骤')
+    toast('没有可撤销的操作')
     return
   }
   brushState.mask.set(snapshot)
@@ -7927,6 +8122,11 @@ document.addEventListener('click', async (event) => {
 
   if (action === 'crop-rotate') {
     rotateCrop()
+    return
+  }
+
+  if (action === 'brush-auto') {
+    await autoBrushMask()
     return
   }
 
@@ -9054,6 +9254,16 @@ document.addEventListener('click', async (event) => {
       button.classList.toggle('active', button.dataset.category === state.wheelCategory)
     })
     drawWheel()
+    updateWheelTargetUI()
+    return
+  }
+
+  if (action === 'wheel-target-quick') {
+    const input = document.getElementById('wheel-target')
+    if (input) {
+      input.value = el.dataset.value || ''
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
     return
   }
 
@@ -9150,6 +9360,10 @@ document.addEventListener('change', async (event) => {
 })
 
 document.addEventListener('input', (event) => {
+  if (event.target.id === 'wheel-target') {
+    updateWheelTargetUI()
+    return
+  }
   if (event.target.id === 'food-search') {
     state.foodQuery = event.target.value
     refreshFoodList()

@@ -2308,27 +2308,23 @@ textarea.input {
   white-space: nowrap;
 }
 
-.recipe-version-section {
-  margin-top: 14px;
-}
-
 .recipe-version-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 1px 6px;
+  margin: 0 1px 4px;
 }
 
 .recipe-version-head > span {
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
 }
 
 .recipe-version-head em {
   color: var(--faint);
-  font-size: 9px;
+  font-size: 10px;
   font-style: normal;
 }
 
@@ -2336,7 +2332,7 @@ textarea.input {
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding: 0 1px 8px;
+  padding: 0 1px 4px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -2692,6 +2688,157 @@ textarea.input {
 .recipe-photo-tools .mini-btn:disabled {
   background: #f4ece2;
   color: var(--faint);
+}
+
+.sheet-body.recipe-form {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 14px;
+}
+
+.recipe-form-card {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fffdfb;
+  padding: 12px;
+}
+
+.recipe-form-basic {
+  margin-top: 2px;
+}
+
+.recipe-form-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.recipe-form-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.recipe-form-head > span {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.recipe-form-head > span strong {
+  color: var(--primary-deep);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.recipe-form .field {
+  margin-top: 12px;
+}
+
+.recipe-form .field > span {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.recipe-form .input {
+  height: 42px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.recipe-form .recipe-form-note {
+  height: auto;
+  min-height: 108px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  line-height: 1.65;
+}
+
+.recipe-form-basic .field:first-of-type {
+  margin-top: 8px;
+}
+
+.recipe-form-hint {
+  margin: 6px 0 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.recipe-form-version-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 12px -4px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  padding: 8px 4px 4px;
+}
+
+.recipe-form-version-bar .recipe-version-head {
+  margin-bottom: 4px;
+}
+
+.recipe-form-version-fields {
+  margin-top: 8px;
+}
+
+.recipe-form-version-fields .form-grid {
+  margin-top: 0;
+}
+
+.recipe-form-version-fields .field {
+  margin-top: 0;
+}
+
+.recipe-add-ingredient {
+  display: flex;
+  width: 100%;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--mint-soft);
+  color: var(--mint-deep);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.recipe-add-ingredient svg {
+  width: 14px;
+  height: 14px;
+}
+
+.recipe-form-delete-version {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 8px;
+  color: var(--rose);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.recipe-form-delete-version svg {
+  width: 13px;
+  height: 13px;
+}
+
+.recipe-form-footer {
+  padding-top: 10px;
+  padding-bottom: 12px;
 }
 
 .share-poster {
@@ -3320,11 +3467,16 @@ textarea.input {
   touch-action: none;
 }
 
+.brush-auto {
+  height: 36px;
+  margin-top: 10px;
+}
+
 .brush-tools {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .brush-tools .chip {
@@ -4418,6 +4570,188 @@ body[data-theme="sakura"] #tabbar {
 .wheel-result-info span {
   color: var(--faint);
   font-size: 11px;
+}
+
+.wheel-target-card {
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fffdfb;
+  padding: 10px;
+}
+
+.wheel-target-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.wheel-target-head span {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.wheel-target-head em {
+  color: var(--faint);
+  font-size: 9px;
+  font-style: normal;
+}
+
+.wheel-target-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wheel-target-row .input {
+  flex: 1;
+  height: 38px;
+  padding: 0 10px;
+  text-align: right;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.wheel-target-row > span {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.wheel-target-chips {
+  margin-top: 7px;
+}
+
+.wheel-target-chips .chip {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.wheel-target-hint {
+  margin: 6px 0 0;
+  color: var(--faint);
+  font-size: 9px;
+}
+
+.wheel-combo-card {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fffdfb;
+  padding: 10px;
+}
+
+.wheel-combo-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.wheel-combo-head > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wheel-combo-head strong {
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.wheel-combo-head span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.wheel-combo-head em {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--mint-soft);
+  padding: 2px 8px;
+  color: var(--mint-deep);
+  font-size: 9px;
+  font-style: normal;
+}
+
+.wheel-combo-list {
+  display: grid;
+  gap: 6px;
+}
+
+.wheel-combo-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  background: #fbf4ec;
+  padding: 6px;
+  text-align: left;
+}
+
+.wheel-combo-thumb {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.wheel-combo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wheel-combo-thumb .rc-placeholder {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: #99b8b1;
+}
+
+.wheel-combo-thumb .rc-placeholder svg {
+  width: 18px;
+  height: 18px;
+}
+
+.wheel-combo-info {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wheel-combo-info strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wheel-combo-info small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.wheel-combo-item > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--faint);
 }
 
 /* 今日汇总 */

@@ -1,14 +1,14 @@
-﻿const CACHE = 'diet-v3.51'
+﻿const CACHE = 'diet-v3.52'
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=3.51',
-  './app.js?v=3.51',
-  './db.js?v=3.51',
-  './data.js?v=3.51',
-  './sticker.js?v=3.51',
+  './styles.css?v=3.52',
+  './app.js?v=3.52',
+  './db.js?v=3.52',
+  './data.js?v=3.52',
+  './sticker.js?v=3.52',
   './manifest.webmanifest',
-  './assets/vendor/html2canvas.min.js?v=3.51',
+  './assets/vendor/html2canvas.min.js?v=3.52',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
