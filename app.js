@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.52'
+} from './data.js?v=3.53'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.52'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.52'
+} from './db.js?v=3.53'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.53'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.52'
+const APP_VERSION = '3.53'
 
 const state = {
   tab: 'today',
@@ -65,6 +65,7 @@ const state = {
   customFoods: [],
   customExercises: [],
   recentFoods: [],
+  foodUsage: {},
   photoLibrary: [],
   theme: 'cream',
   hiddenFoods: [],
@@ -82,7 +83,6 @@ const state = {
   modalMeal: 'breakfast',
   foodQuery: '',
   foodSource: 'food',
-  editingFoodName: null,
   editingCustomFoodName: null,
   editingQtyId: null,
   editingCategoryLabel: null,
@@ -4451,6 +4451,10 @@ async function copyMealFrom(date, mealKey) {
   }))
   state.day.meals.push(...copies)
   await saveCurrentDay()
+  await recordFoodUsage(
+    copies.filter((item) => !item.recipeId).map((item) => item.name),
+    targetMeal,
+  )
   closeSheet()
   render()
   toast(`已复制 ${copies.length} 项到${MEAL_LABELS[targetMeal]}`)
@@ -4536,7 +4540,6 @@ function openFoodModal(mealKey) {
   state.foodQuery = ''
   state.recipePickSearch = ''
   state.foodSource = 'food'
-  state.editingFoodName = null
   const meal = MEALS.find((item) => item.key === mealKey) || MEALS[0]
   openSheet(`
     <div class="sheet-head">
@@ -4561,16 +4564,17 @@ function foodPanel() {
   if (state.foodSource === 'recipe') {
     return recipePickPanel()
   }
-  const recent = state.recentFoods
-    .filter((food) => !state.hiddenFoods.includes(food.name))
-    .slice(0, 8)
+  const common = commonFoods()
   return `
     <label class="search-box">${icon('search')}<input class="input" id="food-search" value="${esc(state.foodQuery)}" placeholder="搜索食物，如 米饭、鸡蛋、奶茶" autocomplete="off" /></label>
     ${
-      recent.length
-        ? `<div class="chips" style="margin:2px 0 6px">${recent
-            .map((food) => `<button class="chip" data-action="pick-food" data-name="${esc(food.name)}">${esc(food.name)}</button>`)
-            .join('')}</div>`
+      common.length
+        ? `<div class="food-common-block">
+            <span class="food-common-title">常用</span>
+            <div class="chips food-common-chips">${common
+              .map((name) => `<button class="chip" data-action="pick-food" data-name="${esc(name)}">${esc(name)}</button>`)
+              .join('')}</div>
+          </div>`
         : ''
     }
     <div class="food-list" id="food-list">${foodOptions(state.foodQuery)}</div>
@@ -4578,6 +4582,74 @@ function foodPanel() {
       <button class="btn btn-soft btn-block" data-action="custom-food">${icon('plus')} 自定义食物</button>
     </div>
   `
+}
+
+function commonFoods(meal = state.modalMeal, limit = 8) {
+  const available = new Set(allFoods().map((food) => food.name))
+  const hidden = new Set(state.hiddenFoods)
+  const mealKey = MEALS.some((item) => item.key === meal) ? meal : state.modalMeal
+  const used = Object.entries(state.foodUsage || {})
+    .filter(
+      ([name, entry]) =>
+        available.has(name) && !hidden.has(name) && entry && typeof entry === 'object',
+    )
+    .sort((a, b) => {
+      const mealDiff =
+        (Number(b[1].meals?.[mealKey]) || 0) - (Number(a[1].meals?.[mealKey]) || 0)
+      if (mealDiff) return mealDiff
+      return (
+        (Number(b[1].count) || 0) - (Number(a[1].count) || 0) ||
+        (Number(b[1].lastUsed) || 0) - (Number(a[1].lastUsed) || 0)
+      )
+    })
+    .map(([name]) => name)
+  const recent = state.recentFoods
+    .filter((food) => available.has(food.name) && !hidden.has(food.name))
+    .map((food) => food.name)
+  return [...new Set([...used, ...recent])].slice(0, limit)
+}
+
+async function recordFoodUsage(names, meal = state.modalMeal) {
+  const available = new Set(allFoods().map((food) => food.name))
+  const list = names.map((name) => String(name || '')).filter((name) => available.has(name))
+  if (!list.length) return
+  const mealKey = MEALS.some((item) => item.key === meal) ? meal : 'snack'
+  const next = { ...(state.foodUsage || {}) }
+  const now = Date.now()
+  for (const name of list) {
+    const previous = next[name]
+    const meals = previous?.meals && typeof previous.meals === 'object' ? previous.meals : {}
+    next[name] = {
+      count: (Number(previous?.count) || 0) + 1,
+      lastUsed: now,
+      meals: {
+        ...meals,
+        [mealKey]: (Number(meals[mealKey]) || 0) + 1,
+      },
+    }
+  }
+  state.foodUsage = next
+  await kvSet('foodUsage', next)
+}
+
+async function buildFoodUsageFromHistory() {
+  const available = new Set(allFoods().map((food) => food.name))
+  const keys = (await kvKeys('day:')).sort().slice(-90)
+  const usage = {}
+  for (const key of keys) {
+    const day = normalizeDay(await kvGet(key))
+    const lastUsed = Date.parse(key.slice(4)) || 0
+    for (const item of day.meals) {
+      const name = String(item.name || '')
+      if (item.recipeId || !available.has(name)) continue
+      const entry = usage[name] || { count: 0, lastUsed: 0, meals: {} }
+      entry.count += 1
+      entry.lastUsed = Math.max(entry.lastUsed, lastUsed)
+      entry.meals[item.meal] = (Number(entry.meals[item.meal]) || 0) + 1
+      usage[name] = entry
+    }
+  }
+  return usage
 }
 
 function recipePickPanel() {
@@ -4667,24 +4739,6 @@ function foodOptions(query) {
     .map((food) => {
       const kcal = Math.round(Number(food.kcal) || 0)
       const unit = esc(food.unit || '份')
-      const builtIn = FOODS.some((item) => item.name === food.name)
-      if (state.editingFoodName === food.name) {
-        return `<div class="food-option editing">
-          <div class="food-edit-fields">
-            ${
-              builtIn
-                ? `<span class="name">${esc(food.name)}<span class="cat">${esc(food.cat || '')}</span></span>`
-                : `<input class="inline-name" id="inline-food-name" value="${esc(food.name)}" placeholder="食物名称" maxlength="30" aria-label="食物名称" />`
-            }
-            <span class="inline-edit">
-              <input class="inline-kcal" id="inline-food-kcal" type="number" inputmode="numeric" min="0" max="5000" value="${kcal}" aria-label="热量" />
-              <span class="tiny">kcal / ${unit}</span>
-            </span>
-          </div>
-          <button class="food-edit-btn save" data-action="save-food-kcal" data-name="${esc(food.name)}" aria-label="保存">${icon('check')}</button>
-          <button class="food-edit-btn" data-action="cancel-food-kcal" aria-label="取消">${icon('close')}</button>
-        </div>`
-      }
       return `<div class="swipe-wrap">
         <div class="swipe-bg">左滑删除</div>
         <div class="food-option swipe-row" data-swipe="food-db" data-id="${esc(food.name)}">
@@ -4692,7 +4746,7 @@ function foodOptions(query) {
             <span class="name">${esc(food.name)}<span class="cat">${esc(food.cat || '')}</span></span>
             <span class="kcal">${kcal} kcal / ${unit}</span>
           </button>
-          <button class="food-edit-btn" data-action="edit-food-kcal" data-name="${esc(food.name)}" aria-label="${builtIn ? '修改热量' : '修改名称和热量'}">${icon('edit')}</button>
+          <button class="food-edit-btn" data-action="edit-food-kcal" data-name="${esc(food.name)}" aria-label="编辑食物">${icon('edit')}</button>
         </div>
       </div>`
     })
@@ -4706,13 +4760,12 @@ function refreshFoodList() {
 }
 
 function openCustomFood(name = '') {
-  const existing = name
-    ? state.customFoods.find((food) => food.name === name)
-    : null
+  const existing = name ? allFoods().find((food) => food.name === name) : null
+  const builtIn = existing ? FOODS.some((food) => food.name === existing.name) : false
   state.editingCustomFoodName = existing?.name || null
   openSheet(`
     <div class="sheet-head">
-      <div><h2 class="sheet-title">${existing ? '编辑自定义食物' : '自定义食物'}</h2><p class="sheet-sub">${existing ? '名称、一份的份量和热量都可以修改' : '填一整份的热量，之后可以重复使用'}</p></div>
+      <div><h2 class="sheet-title">${existing ? '编辑食物' : '自定义食物'}</h2><p class="sheet-sub">${existing ? '名称、一份的份量和热量都可以修改' : '填一整份的热量，之后可以重复使用'}</p></div>
       <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
@@ -4721,6 +4774,7 @@ function openCustomFood(name = '') {
         <label class="field"><span>一份的份量</span><input class="input" id="custom-food-unit" value="${esc(existing?.unit || '')}" placeholder="份 / 碗 / 个" maxlength="10" /></label>
         <label class="field"><span>热量（kcal）</span><input class="input" id="custom-food-kcal" type="number" inputmode="numeric" min="1" max="5000" value="${existing ? Math.round(Number(existing.kcal) || 0) : ''}" placeholder="350" /></label>
       </div>
+      ${builtIn ? '<p class="tiny" style="margin:8px 0 0">保存后会覆盖本地显示，不会修改系统内置数据。</p>' : ''}
       <button class="btn btn-primary btn-block" style="margin-top:16px" data-action="save-custom-food">${icon('check')} ${existing ? '保存修改' : '保存并返回'}</button>
     </div>
   `)
@@ -6047,6 +6101,7 @@ async function addFoodServing(name) {
   await saveCurrentDay()
   state.recentFoods = [food, ...state.recentFoods.filter((item) => item.name !== food.name)].slice(0, 12)
   await kvSet('recentFoods', state.recentFoods)
+  await recordFoodUsage([food.name], meal)
   state.servingFoodName = null
   closeSheet()
   render()
@@ -6156,6 +6211,10 @@ async function saveCustomFood() {
     return
   }
   const isHidden = state.hiddenFoods.includes(name)
+  const original = originalName ? allFoods().find((item) => item.name === originalName) : null
+  const originalBuiltIn = originalName
+    ? FOODS.some((item) => item.name === originalName)
+    : false
   const duplicateCustom = state.customFoods.some(
     (item) => item.name === name && item.name !== originalName && !isHidden,
   )
@@ -6166,72 +6225,43 @@ async function saveCustomFood() {
     return
   }
   state.customFoods = [
-    { name, unit, kcal: Math.round(kcal), cat: '自定义' },
+    {
+      name,
+      unit,
+      kcal: Math.round(kcal),
+      cat: original?.cat || '自定义',
+    },
     ...state.customFoods.filter(
       (item) => item.name !== originalName && item.name !== name,
     ),
   ]
   // 重新添加之前删掉的名字时，要把它从隐藏列表里移除
-  state.hiddenFoods = state.hiddenFoods.filter(
+  let nextHidden = state.hiddenFoods.filter(
     (item) => item !== name && item !== originalName,
   )
+  // 内置食物改名后隐藏原内置项，避免列表里同时出现新旧两个
+  if (originalBuiltIn && originalName && originalName !== name) {
+    nextHidden = [...nextHidden, originalName]
+  }
+  state.hiddenFoods = [...new Set(nextHidden)]
   if (originalName && originalName !== name) {
     state.recentFoods = state.recentFoods.map((item) =>
       item.name === originalName ? { ...item, name } : item,
     )
+    if (state.foodUsage?.[originalName]) {
+      const usage = { ...state.foodUsage }
+      usage[name] = usage[originalName]
+      delete usage[originalName]
+      state.foodUsage = usage
+    }
   }
   state.editingCustomFoodName = null
   await kvSet('customFoods', state.customFoods)
   await kvSet('hiddenFoods', state.hiddenFoods)
   await kvSet('recentFoods', state.recentFoods)
+  await kvSet('foodUsage', state.foodUsage)
   openFoodModal(state.modalMeal)
-  toast(originalName ? '自定义食物已更新' : '已保存自定义食物')
-}
-
-async function saveFoodKcal(name) {
-  const food = allFoods().find((item) => item.name === name)
-  if (!food) return
-  const input = document.getElementById('inline-food-kcal')
-  const kcal = Number(input?.value)
-  if (!(kcal >= 0 && kcal <= 5000)) {
-    toast('请输入 0–5000 kcal')
-    return
-  }
-  const nameInput = document.getElementById('inline-food-name')
-  const nextName = nameInput ? nameInput.value.trim() : food.name
-  if (nameInput) {
-    if (!nextName) {
-      toast('食物名称不能为空')
-      return
-    }
-    if (nextName !== name && allFoods().some((item) => item.name === nextName)) {
-      toast('已经有同名食物了')
-      return
-    }
-  }
-  const override = {
-    name: nextName,
-    unit: food.unit || '份',
-    kcal: Math.round(kcal),
-    cat: food.cat || '自定义',
-  }
-  state.customFoods = [
-    override,
-    ...state.customFoods.filter((item) => item.name !== name && item.name !== nextName),
-  ]
-  await kvSet('customFoods', state.customFoods)
-  state.recentFoods = state.recentFoods.map((item) =>
-    item.name === name ? { ...item, name: nextName } : item,
-  )
-  await kvSet('recentFoods', state.recentFoods)
-  if (nextName !== name && state.hiddenFoods.includes(name)) {
-    state.hiddenFoods = state.hiddenFoods.filter((item) => item !== name)
-    await kvSet('hiddenFoods', state.hiddenFoods)
-  }
-  state.foodQuery = document.getElementById('food-search')?.value || state.foodQuery
-  state.editingFoodName = null
-  refreshFoodList()
-  toast(nextName !== name ? `已改名为「${nextName}」` : `已更新「${name}」热量`)
+  toast(originalName ? '食物已更新' : '已保存自定义食物')
 }
 
 function openQtyEditor(id) {
@@ -6904,7 +6934,7 @@ function openWheelPicker(category = '全部') {
         <div class="chips wheel-target-chips">
           ${[300, 400, 500, 600, 700, 800].map((value) => `<button type="button" class="chip" data-action="wheel-target-quick" data-value="${value}">${value}</button>`).join('')}
         </div>
-        <p class="wheel-target-hint">会自动组合几道菜，尽量接近目标；有小误差是正常的。</p>
+        <p class="wheel-target-hint">会优先搭配不同种类，避免重复饮品/甜点，尽量接近目标；有小误差是正常的。</p>
       </div>
       <div class="wheel-stage">
         <div class="wheel-pointer"></div>
@@ -6960,10 +6990,27 @@ function buildWheelCombo(target) {
   const maxItems = Math.max(1, Math.min(5, Math.ceil(target / 240)))
   const idealCount = Math.max(1, Math.min(5, Math.round(target / 280)))
   const portions = [0.5, 1, 1.5, 2]
+  const byCategory = new Map()
+  for (const item of pool) {
+    const category = recipeCategory(item.recipe)
+    if (!byCategory.has(category)) byCategory.set(category, [])
+    byCategory.get(category).push(item)
+  }
+  const categoryPool = [...byCategory.keys()]
   const candidates = []
   for (let attempt = 0; attempt < 520; attempt += 1) {
     const count = 1 + Math.floor(Math.random() * Math.min(maxItems, pool.length))
-    const chosen = shuffleList(pool).slice(0, count)
+    const pickedCategories = shuffleList(categoryPool).slice(0, count)
+    const chosen = pickedCategories.map((category) => {
+      const options = byCategory.get(category) || pool
+      return options[Math.floor(Math.random() * options.length)]
+    })
+    if (chosen.length < count) {
+      const remaining = shuffleList(pool).filter(
+        (entry) => !chosen.some((item) => String(item.recipe.id) === String(entry.recipe.id)),
+      )
+      chosen.push(...remaining.slice(0, count - chosen.length))
+    }
     const items = chosen.map((item) => ({ recipe: item.recipe, per: item.per, portion: 1 }))
     const last = items[items.length - 1]
     if (last) {
@@ -6993,17 +7040,34 @@ function buildWheelCombo(target) {
     }))
     const total = detailed.reduce((sum, item) => sum + item.kcal, 0)
     const diff = Math.abs(total - target)
-    const categories = new Set(detailed.map((item) => recipeCategory(item.recipe)))
+    const categoryCounts = new Map()
+    detailed.forEach((item) => {
+      const category = recipeCategory(item.recipe)
+      categoryCounts.set(category, (categoryCounts.get(category) || 0) + 1)
+    })
+    const duplicateCategoryPenalty = [...categoryCounts.values()].reduce(
+      (sum, count) => sum + Math.max(0, count - 1) * 55,
+      0,
+    )
+    const treatCount = detailed.filter((item) =>
+      ['饮品', '零食', '甜点其他'].includes(recipeCategory(item.recipe)),
+    ).length
+    const treatPenalty = Math.max(0, treatCount - 1) * 75
     const countPenalty =
       Math.abs(detailed.length - idealCount) * 14 + Math.max(0, detailed.length - idealCount) * 4
-    const diversityPenalty = detailed.length > 1 && categories.size === 1 ? 22 : 0
     const overPenalty = Math.max(0, total - target) * 0.22
     const smallPenalty = detailed.some((item) => item.portion < 1) ? 4 : 0
     candidates.push({
       items: detailed,
       total,
       diff,
-      score: diff + countPenalty + diversityPenalty + overPenalty + smallPenalty,
+      score:
+        diff +
+        countPenalty +
+        duplicateCategoryPenalty +
+        treatPenalty +
+        overPenalty +
+        smallPenalty,
     })
   }
   candidates.sort((a, b) => a.score - b.score)
@@ -7037,7 +7101,7 @@ function showWheelComboResult(combo, target) {
               }</span>
               <span class="wheel-combo-info">
                 <strong>${esc(item.recipe.name)}</strong>
-                <small>${item.portion} 份 · ${item.kcal} kcal</small>
+                <small>${item.portion} 份 · ${item.kcal} kcal · ${esc(recipeCategory(item.recipe))}</small>
               </span>
               ${icon('right')}
             </button>`,
@@ -7217,6 +7281,7 @@ async function exportData() {
     hiddenFoods: state.hiddenFoods,
     customExercises: state.customExercises,
     recentFoods: state.recentFoods,
+    foodUsage: state.foodUsage,
     photoLibrary: state.photoLibrary,
     heroStyle: state.heroStyle,
     theme: state.theme,
@@ -7262,6 +7327,10 @@ async function importData(file) {
   await kvSet('hiddenFoods', Array.isArray(data.hiddenFoods) ? data.hiddenFoods : [])
   await kvSet('customExercises', Array.isArray(data.customExercises) ? data.customExercises : [])
   await kvSet('recentFoods', Array.isArray(data.recentFoods) ? data.recentFoods : [])
+  await kvSet(
+    'foodUsage',
+    data.foodUsage && typeof data.foodUsage === 'object' ? data.foodUsage : {},
+  )
   await kvSet('photoLibrary', Array.isArray(data.photoLibrary) ? data.photoLibrary : [])
   const storedHero = HERO_STYLES.some((item) => item.key === data.heroStyle)
     ? data.heroStyle
@@ -7283,9 +7352,14 @@ async function importData(file) {
   state.hiddenFoods = await kvGet('hiddenFoods', [])
   state.customExercises = await kvGet('customExercises', [])
   state.recentFoods = await kvGet('recentFoods', [])
+  state.foodUsage = await kvGet('foodUsage', {})
   state.photoLibrary = await kvGet('photoLibrary', [])
   state.recipeCategories = sanitizeCategories(await kvGet('recipeCategories', state.recipeCategories))
   state.recipes = (await listRecipes()).map(normalizeRecipe).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+  if (!Object.keys(state.foodUsage || {}).length) {
+    state.foodUsage = await buildFoodUsageFromHistory()
+    await kvSet('foodUsage', state.foodUsage)
+  }
   await loadDayAndWeight(todayKey())
   render()
   toast('备份已导入')
@@ -7299,6 +7373,7 @@ async function clearData() {
   state.hiddenFoods = []
   state.customExercises = []
   state.recentFoods = []
+  state.foodUsage = {}
   state.photoLibrary = []
   state.theme = 'cream'
   state.heroStyle = 'kitchen'
@@ -8846,28 +8921,8 @@ document.addEventListener('click', async (event) => {
   }
 
   if (action === 'edit-food-kcal') {
-    const name = el.dataset.name
-    const custom = state.customFoods.find((food) => food.name === name)
-    if (custom) {
-      state.foodQuery = document.getElementById('food-search')?.value || ''
-      openCustomFood(name)
-      return
-    }
-    state.editingFoodName = name
     state.foodQuery = document.getElementById('food-search')?.value || ''
-    refreshFoodList()
-    setTimeout(() => document.getElementById('inline-food-kcal')?.focus(), 40)
-    return
-  }
-
-  if (action === 'save-food-kcal') {
-    await saveFoodKcal(el.dataset.name)
-    return
-  }
-
-  if (action === 'cancel-food-kcal') {
-    state.editingFoodName = null
-    refreshFoodList()
+    openCustomFood(el.dataset.name)
     return
   }
 
@@ -9441,10 +9496,6 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault()
     saveWeight()
   }
-  if (event.key === 'Enter' && event.target.id === 'inline-food-kcal') {
-    event.preventDefault()
-    if (state.editingFoodName) saveFoodKcal(state.editingFoodName)
-  }
   if (event.key === 'Enter' && event.target.id === 'edit-qty-input') {
     event.preventDefault()
     if (state.editingQtyId) saveQtyEdit(state.editingQtyId)
@@ -9481,6 +9532,7 @@ async function init() {
   state.hiddenFoods = await kvGet('hiddenFoods', [])
   state.customExercises = await kvGet('customExercises', [])
   state.recentFoods = await kvGet('recentFoods', [])
+  state.foodUsage = await kvGet('foodUsage', {})
   state.photoLibrary = await kvGet('photoLibrary', [])
   state.recipeCategories = sanitizeCategories(
     await kvGet('recipeCategories', RECIPE_CATEGORIES),
@@ -9489,6 +9541,16 @@ async function init() {
   await loadDayAndWeight(todayKey())
   state.loading = false
   render()
+  if (!Object.keys(state.foodUsage || {}).length) {
+    buildFoodUsageFromHistory()
+      .then(async (usage) => {
+        if (Object.keys(state.foodUsage || {}).length) return
+        state.foodUsage = usage
+        await kvSet('foodUsage', usage)
+        if (document.getElementById('food-panel')) refreshFoodPanel({ focus: false })
+      })
+      .catch(() => {})
+  }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {})
   }

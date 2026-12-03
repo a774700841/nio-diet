@@ -2995,6 +2995,26 @@ textarea.input {
   margin-bottom: 10px;
 }
 
+.food-common-block {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 6px;
+}
+
+.food-common-title {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.food-common-chips {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+
 .food-source-tabs button {
   flex: 1;
 }
