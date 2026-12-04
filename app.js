@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.53'
+} from './data.js?v=3.54'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.53'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.53'
+} from './db.js?v=3.54'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.54'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.53'
+const APP_VERSION = '3.54'
 
 const state = {
   tab: 'today',
@@ -111,6 +111,7 @@ const state = {
   recipeFormVersionId: null,
   recipeFormPhotoIndex: 0,
   recipeDetailVersionId: null,
+  dayPoster: null,
   loading: true,
   heroStyle: 'kitchen',
 }
@@ -358,6 +359,102 @@ const NIMI_THEME_ICONS = {
   cake: './assets/theme-nimi/icon-cherry.png',
 }
 
+const POOWELL_THEME_ICONS = {
+  home: './assets/theme-poowell/icon-home.png',
+  trends: './assets/theme-poowell/icon-trends.png',
+  recipes: './assets/theme-poowell/icon-recipes.png',
+  settings: './assets/theme-poowell/icon-home.png',
+  record: './assets/theme-poowell/icon-recipes.png',
+  summary: './assets/theme-poowell/icon-summary.png',
+  sun: './assets/theme-poowell/icon-settings.png',
+  bowl: './assets/theme-poowell/icon-recipes.png',
+  moon: './assets/theme-poowell/icon-trends.png',
+  cookie: './assets/theme-poowell/icon-summary.png',
+  rice: './assets/theme-poowell/icon-settings.png',
+  dumbbell: './assets/theme-poowell/icon-trends.png',
+  target: './assets/theme-poowell/icon-home.png',
+  flame: './assets/theme-poowell/icon-trends.png',
+  shuffle: './assets/theme-poowell/icon-home.png',
+  all: './assets/theme-poowell/icon-recipes.png',
+  meat: './assets/theme-poowell/icon-recipes.png',
+  leaf: './assets/theme-poowell/icon-settings.png',
+  soup: './assets/theme-poowell/icon-recipes.png',
+  drink: './assets/theme-poowell/icon-settings.png',
+  cake: './assets/theme-poowell/icon-summary.png',
+}
+
+const OINK_THEME_ICONS = {
+  home: './assets/theme-oink/icon-home.png',
+  trends: './assets/theme-oink/icon-trends.png',
+  recipes: './assets/theme-oink/icon-recipes.png',
+  settings: './assets/theme-oink/icon-settings.png',
+  record: './assets/theme-oink/icon-recipes.png',
+  summary: './assets/theme-oink/icon-summary.png',
+  sun: './assets/theme-oink/icon-settings.png',
+  bowl: './assets/theme-oink/icon-recipes.png',
+  moon: './assets/theme-oink/icon-settings.png',
+  cookie: './assets/theme-oink/icon-trends.png',
+  rice: './assets/theme-oink/icon-recipes.png',
+  dumbbell: './assets/theme-oink/icon-home.png',
+  target: './assets/theme-oink/icon-home.png',
+  flame: './assets/theme-oink/icon-recipes.png',
+  shuffle: './assets/theme-oink/icon-trends.png',
+  all: './assets/theme-oink/icon-home.png',
+  meat: './assets/theme-oink/icon-recipes.png',
+  leaf: './assets/theme-oink/icon-trends.png',
+  soup: './assets/theme-oink/icon-recipes.png',
+  drink: './assets/theme-oink/icon-settings.png',
+  cake: './assets/theme-oink/icon-recipes.png',
+}
+
+const KIBAO_THEME_ICONS = {
+  home: './assets/theme-kibao/icon-home.png',
+  trends: './assets/theme-kibao/icon-trends.png',
+  recipes: './assets/theme-kibao/icon-recipes.png',
+  settings: './assets/theme-kibao/icon-settings.png',
+  record: './assets/theme-kibao/icon-recipes.png',
+  summary: './assets/theme-kibao/icon-summary.png',
+  sun: './assets/theme-kibao/icon-settings.png',
+  bowl: './assets/theme-kibao/icon-recipes.png',
+  moon: './assets/theme-kibao/icon-trends.png',
+  cookie: './assets/theme-kibao/icon-summary.png',
+  rice: './assets/theme-kibao/icon-recipes.png',
+  dumbbell: './assets/theme-kibao/icon-trends.png',
+  target: './assets/theme-kibao/icon-home.png',
+  flame: './assets/theme-kibao/icon-recipes.png',
+  shuffle: './assets/theme-kibao/icon-home.png',
+  all: './assets/theme-kibao/icon-home.png',
+  meat: './assets/theme-kibao/icon-recipes.png',
+  leaf: './assets/theme-kibao/icon-settings.png',
+  soup: './assets/theme-kibao/icon-recipes.png',
+  drink: './assets/theme-kibao/icon-settings.png',
+  cake: './assets/theme-kibao/icon-summary.png',
+}
+
+const PETEEVER_THEME_ICONS = {
+  home: './assets/theme-petever/icon-home.png',
+  trends: './assets/theme-petever/icon-trends.png',
+  recipes: './assets/theme-petever/icon-recipes.png',
+  settings: './assets/theme-petever/icon-settings.png',
+  record: './assets/theme-petever/icon-recipes.png',
+  summary: './assets/theme-petever/icon-summary.png',
+  sun: './assets/theme-petever/icon-settings.png',
+  bowl: './assets/theme-petever/icon-recipes.png',
+  moon: './assets/theme-petever/icon-home.png',
+  cookie: './assets/theme-petever/icon-settings.png',
+  rice: './assets/theme-petever/icon-home.png',
+  dumbbell: './assets/theme-petever/icon-trends.png',
+  target: './assets/theme-petever/icon-home.png',
+  flame: './assets/theme-petever/icon-settings.png',
+  shuffle: './assets/theme-petever/icon-home.png',
+  all: './assets/theme-petever/icon-home.png',
+  meat: './assets/theme-petever/icon-recipes.png',
+  leaf: './assets/theme-petever/icon-settings.png',
+  soup: './assets/theme-petever/icon-recipes.png',
+  drink: './assets/theme-petever/icon-settings.png',
+  cake: './assets/theme-petever/icon-summary.png',
+}
+
 const THEME_ICON_MAPS = {
   ink: INK_THEME_ICONS,
   yidian: YIDIAN_THEME_ICONS,
@@ -367,6 +464,10 @@ const THEME_ICON_MAPS = {
   guapu: GUAPU_THEME_ICONS,
   liangpi: LIANGPI_THEME_ICONS,
   nimi: NIMI_THEME_ICONS,
+  poowell: POOWELL_THEME_ICONS,
+  oink: OINK_THEME_ICONS,
+  kibao: KIBAO_THEME_ICONS,
+  petever: PETEEVER_THEME_ICONS,
 }
 
 const THEME_SIDE_ART = {
@@ -378,6 +479,10 @@ const THEME_SIDE_ART = {
   guapu: './assets/theme-guapu/icon-white-dog.png',
   liangpi: './assets/theme-liangpi/icon-bowl.png',
   nimi: './assets/theme-nimi/icon-dog.png',
+  poowell: './assets/theme-poowell/icon-side.png',
+  oink: './assets/theme-oink/icon-side.png',
+  kibao: './assets/theme-kibao/icon-side.png',
+  petever: './assets/theme-petever/icon-side.png',
 }
 
 const CATEGORY_ICON_NAMES = {
@@ -1045,6 +1150,7 @@ function closeSheet() {
   state.recipeFormPhotoIndex = 0
   state.recipeDetailVersionId = null
   state.servingRecipeVersionId = null
+  state.dayPoster = null
 }
 
 function render() {
@@ -1311,6 +1417,10 @@ const HERO_STYLES = [
   { key: 'guapu', name: '粉粉手作' },
   { key: 'liangpi', name: '猫本凉皮' },
   { key: 'nimi', name: '云朵小狗' },
+  { key: 'poowell', name: 'Poo Well 牧场' },
+  { key: 'oink', name: 'Oink 面包房' },
+  { key: 'kibao', name: 'Kibao 吃个包' },
+  { key: 'petever', name: 'Petever 毛熊社' },
 ]
 
 const THEMES = [
@@ -1418,6 +1528,38 @@ const THEMES = [
     preview: 'linear-gradient(135deg, #ffe2e8, #fff9f2)',
     themeColor: '#ffe2e8',
   },
+  {
+    key: 'poowell',
+    name: 'Poo Well 牧场',
+    desc: '草地湖畔 · 小狗散步',
+    hero: 'poowell',
+    preview: 'linear-gradient(135deg, #dfeccb, #fbf7e7)',
+    themeColor: '#dfeccb',
+  },
+  {
+    key: 'oink',
+    name: 'Oink 面包房',
+    desc: '蓝天云朵 · 小猪烘焙',
+    hero: 'oink',
+    preview: 'linear-gradient(135deg, #dcecf9, #fff7f5)',
+    themeColor: '#dcecf9',
+  },
+  {
+    key: 'kibao',
+    name: 'Kibao 吃个包',
+    desc: '牛皮纸 · 面包小男孩',
+    hero: 'kibao',
+    preview: 'linear-gradient(135deg, #eadbc4, #f9f0e2)',
+    themeColor: '#eadbc4',
+  },
+  {
+    key: 'petever',
+    name: 'Petever 毛熊社',
+    desc: '奶油粉 · 比熊双胞胎',
+    hero: 'petever',
+    preview: 'linear-gradient(135deg, #fbdde3, #fff6f7)',
+    themeColor: '#fbdde3',
+  },
 ]
 
 const THEME_HERO_MAP = {
@@ -1437,6 +1579,10 @@ const THEME_HERO_MAP = {
   rainy: 'night',
   sakura: 'sakura',
   beach: 'sakura',
+  poowell: 'poowell',
+  oink: 'oink',
+  kibao: 'kibao',
+  petever: 'petever',
 }
 
 const PHOTO_HERO_STYLES = new Set([
@@ -1448,6 +1594,10 @@ const PHOTO_HERO_STYLES = new Set([
   'guapu',
   'liangpi',
   'nimi',
+  'poowell',
+  'oink',
+  'kibao',
+  'petever',
 ])
 
 const MASCOT = {
@@ -1741,6 +1891,14 @@ const HERO_ART = {
     `<img class="hero-art theme-photo" src="./assets/theme-liangpi/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
   nimi: () =>
     `<img class="hero-art theme-photo" src="./assets/theme-nimi/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  poowell: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-poowell/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  oink: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-oink/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  kibao: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-kibao/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
+  petever: () =>
+    `<img class="hero-art theme-photo" src="./assets/theme-petever/hero.webp" alt="" aria-hidden="true" draggable="false" />`,
 }
 
 function homeHeroArt() {
@@ -1769,6 +1927,10 @@ function applyTheme() {
     'guapu',
     'liangpi',
     'nimi',
+    'poowell',
+    'oink',
+    'kibao',
+    'petever',
   ])
   document.body.classList.toggle('soft-icons', softIconThemes.has(theme.key))
   const meta = document.querySelector('meta[name="theme-color"]')
@@ -1842,6 +2004,53 @@ const FOOD_ART = {
   plate: '<path d="M32 10c4 0 6 2 8 6l9 22c1 3-1 6-4 6H19c-3 0-5-3-4-6l9-22c2-4 4-6 8-6z" fill="#fffdf6" stroke="#2b2320" stroke-width="2.4" stroke-linejoin="round"/><path d="M25 33h14v10H25z" fill="#2f3a33" stroke="#2b2320" stroke-width="1.4"/><circle cx="28" cy="27" r="1.3" fill="#2b2320"/><circle cx="36" cy="27" r="1.3" fill="#2b2320"/><path d="M30 29.4c1 1 2 1 3 0" stroke="#2b2320" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="25" cy="29" r="1.6" fill="#f39aa8" opacity=".7"/><circle cx="39" cy="29" r="1.6" fill="#f39aa8" opacity=".7"/>',
 }
 
+const FOOD_ICON_RULES = [
+  [/排骨/, 'ribs'],
+  [/鸡翅/, 'wings'],
+  [/鸡排|炸鸡|盐酥鸡|唐扬/, 'fried-chicken'],
+  [/牛排|牛扒|惠灵顿/, 'wellington'],
+  [/鱼|海鲜|虾/, 'whole-fish'],
+  [/豆腐/, 'tofu'],
+  [/西兰花|蔬菜|白菜|青菜|菠菜|生菜|菜心|油麦菜|芦笋|黄瓜|番茄|西红柿/, 'roasted-veg'],
+  [/粉丝|煲/, 'glass-noodles'],
+  [/炒面|拌面|拉面|意面|米线|米粉|面条|面/, 'fried-noodles'],
+  [/汤|糖水|甜汤|羹|粥/, 'sweet-soup'],
+  [/蛋挞/, 'egg-tart'],
+  [/提拉米苏/, 'tiramisu'],
+  [/帕夫洛娃| Pavlova/i, 'pavlova'],
+  [/芝士蛋糕|奶酪蛋糕|蛋糕|慕斯|芝士|奶酪/, 'cheesecake'],
+  [/三明治|吐司|面包|汉堡|贝果|法棍|欧包/, 'fruit-sandwich'],
+  [/流沙|包子|烧卖|蒸饺|饺子|小笼|烧麦/, 'siu-mai'],
+  [/蛋卷/, 'egg-roll'],
+  [/煎饼|蛋饼|华夫|松饼|pancake/i, 'pancake'],
+  [/焗饭|焗|烤皿/, 'baked-rice'],
+  [/奶茶|果茶|柠檬茶|茶饮/, 'fruit-tea'],
+  [/拿铁|咖啡|美式|卡布|玛奇朵/, 'latte'],
+  [/豆浆|米浆|豆奶/, 'soy-milk'],
+  [/牛奶|纯奶|鲜奶|奶昔/, 'soy-milk'],
+  [/酸奶|水果碗|沙拉|果碗/, 'yogurt-bowl'],
+  [/布丁/, 'pudding'],
+  [/西米|甜品|糖水捞/, 'sago'],
+  [/泡芙/, 'puff'],
+  [/千层|披萨|意面/, 'lasagna'],
+  [/鸡胸|鸡肉|烤肉|肉排|烤鸡|叉烧/, 'grilled-meat'],
+]
+
+const FOOD_ART_SIMPLE = {
+  egg: '<path d="M12 35c0-10 9-18 20-18s20 8 20 18c0 7-9 12-20 12S12 42 12 35z" fill="#fffdf6" stroke="#c9a786" stroke-width="2.2"/><circle cx="33" cy="33" r="9" fill="#f7c948" stroke="#c9a786" stroke-width="2"/><circle cx="30" cy="30" r="2.4" fill="#fff4c8" opacity=".8"/><path d="M16 38c4 4 9 6 16 6" stroke="#ead9c4" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+  rice: '<path d="M18 30c0-7 6-12 14-12s14 5 14 12z" fill="#fffdf6" stroke="#c9a786" stroke-width="2.1"/><g stroke="#e3d2bd" stroke-width="1" fill="none" stroke-linecap="round"><path d="M24 26c1-1 2-1 3 0"/><path d="M29 23c1-1 2-1 3 0"/><path d="M35 24c1-1 2-1 3 0"/><path d="M30 28c1-1 2-1 3 0"/></g><path d="M13 30h38l-3 13c-.8 3.5-4 6-8 6H24c-4 0-7.2-2.5-8-6z" fill="#f3d9b1" stroke="#c9a786" stroke-width="2.1" stroke-linejoin="round"/><path d="M15 37h34" stroke="#e58c9a" stroke-width="2" opacity=".8"/>',
+  fruit: '<path d="M32 20c-3-4-12-4-14 4-2 9 6 21 12 21 5 0 8-4 11-10 3-5 1-13-9-15z" fill="#e5533d" stroke="#c9a786" stroke-width="2.2" stroke-linejoin="round"/><path d="M32 21c0-5 2-7 6-8" stroke="#8a5a3b" stroke-width="2.3" fill="none" stroke-linecap="round"/><path d="M37 14c4-2 7 0 7 0s-2 4-7 3z" fill="#7fbf5f" stroke="#c9a786" stroke-width="1.5" stroke-linejoin="round"/><path d="M25 28c-2 3-3 7-2 11" stroke="#ffd2c8" stroke-width="2.2" fill="none" stroke-linecap="round" opacity=".8"/>',
+  plate: '<ellipse cx="32" cy="43" rx="23" ry="7" fill="#f3d9b1" stroke="#c9a786" stroke-width="2.1"/><path d="M18 39c0-9 6-16 14-16s14 7 14 16z" fill="#fffdf6" stroke="#c9a786" stroke-width="2.1"/><circle cx="27" cy="34" r="4" fill="#f7c948"/><circle cx="37" cy="33" r="4.5" fill="#7fbf5f"/><circle cx="33" cy="38" r="3" fill="#e5533d"/><path d="M22 41h20" stroke="#e58c9a" stroke-width="1.6" opacity=".7"/>',
+}
+
+function foodIconSrc(name) {
+  const text = String(name || '')
+  for (const [pattern, slug] of FOOD_ICON_RULES) {
+    if (pattern.test(text)) return `./assets/food-icons/${slug}.png`
+  }
+  return ''
+}
+
 function foodArtType(name) {
   const text = String(name || '')
   if (/蛋/.test(text)) return 'egg'
@@ -1858,7 +2067,12 @@ function foodArtType(name) {
 }
 
 function foodArtSVG(name) {
-  return `<svg class="food-art-svg" viewBox="0 0 64 64" aria-hidden="true">${FOOD_ART[foodArtType(name)] || FOOD_ART.plate}</svg>`
+  const iconSrc = foodIconSrc(name)
+  if (iconSrc) {
+    return `<img class="food-art-img" src="${esc(iconSrc)}" alt="" aria-hidden="true" loading="lazy" />`
+  }
+  const type = foodArtType(name)
+  return `<svg class="food-art-svg" viewBox="0 0 64 64" aria-hidden="true">${FOOD_ART_SIMPLE[type] || FOOD_ART[type] || FOOD_ART.plate}</svg>`
 }
 
 function summaryRecipeImage(item) {
@@ -2323,7 +2537,10 @@ function loadPosterImageSafe(src) {
 }
 
 function foodArtImageSource(name) {
-  const inner = FOOD_ART[foodArtType(name)] || FOOD_ART.plate
+  const iconSrc = foodIconSrc(name)
+  if (iconSrc) return iconSrc
+  const type = foodArtType(name)
+  const inner = FOOD_ART_SIMPLE[type] || FOOD_ART[type] || FOOD_ART.plate
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">${inner}</svg>`
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
@@ -3008,6 +3225,353 @@ async function exportWeeklyImage() {
   } catch {
     closeSheet()
     toast('周报图片生成失败，请重试')
+  }
+}
+
+const POSTER_ICONS = [
+  { src: './assets/food-icons/cheesecake.png', label: '蛋糕' },
+  { src: './assets/food-icons/fruit-sandwich.png', label: '面包' },
+  { src: './assets/food-icons/fruit-tea.png', label: '饮品' },
+  { src: './assets/food-icons/latte.png', label: '咖啡' },
+  { src: './assets/food-icons/pudding.png', label: '布丁' },
+  { src: './assets/food-icons/pancake.png', label: '小食' },
+  { src: './assets/food-icons/fried-chicken.png', label: '炸物' },
+  { src: './assets/food-icons/yogurt-bowl.png', label: '水果' },
+]
+
+function buildDayPosterState() {
+  const day = state.day || normalizeDay(null)
+  const groups = groupSummaryItems(
+    dayPosterGroups(day).flatMap((group) => group.items),
+  ).slice(0, 6)
+  const totals = dayTotals(day)
+  const goal = Number(state.settings.kcalGoal) || DEFAULT_SETTINGS.kcalGoal
+  const total = totals.consumed
+  const over = total > goal
+  const remaining = Math.abs(goal - total)
+  const heading = `${parseDateKey(state.date).getFullYear()}年${formatDate(state.date)}`
+  const items = groups.map((group, index) => {
+    const lead = group[0]
+    const source = summaryItemImage(lead)
+    const image = source || foodArtImageSource(lead.name)
+    const kind = source ? (summaryItemIsSticker(lead) ? 'sticker' : 'photo') : 'art'
+    const name = group.length > 1 ? group.map((item) => item.name).join('、') : lead.name
+    return {
+      id: `pitem_${index}`,
+      x: 46 + (index % 2) * 500,
+      y: 330 + Math.floor(index / 2) * 350,
+      width: 440,
+      image,
+      kind,
+      name,
+      tags: group.map((item, tagIndex) => ({
+        id: `ptag_${index}_${tagIndex}`,
+        text: `${summaryItemKcal(item)} kcal`,
+        kcal: summaryItemKcal(item),
+        x: 248,
+        y: 22 + tagIndex * 48,
+      })),
+    }
+  })
+  return {
+    heading,
+    total,
+    goal,
+    burned: totals.burned,
+    over,
+    remaining,
+    items,
+    icons: [],
+    footer: `${currentAppName()} · ${formatDate(state.date)} 今日饮食`,
+    height: groups.length > 4 ? 1520 : 1440,
+    scale: 1,
+  }
+}
+
+function posterBoardHTML() {
+  const data = state.dayPoster
+  if (!data) return ''
+  return `
+    <div class="poster-head">
+      <div class="poster-head-main">
+        <p class="poster-date">${esc(data.heading)} <span>热量</span></p>
+        <div class="poster-total">${data.total}<small>/ ${data.goal} kcal</small></div>
+        <p class="poster-burn">运动消耗 ${data.burned} kcal</p>
+      </div>
+      <div class="poster-head-side">
+        <strong class="poster-app">${esc(currentAppName())}</strong>
+        <span class="poster-pill">☺ 我的干饭日记</span>
+        <span class="poster-remain">${data.over ? '超出' : '剩余'} ${data.remaining} kcal</span>
+      </div>
+    </div>
+    <div class="poster-content">
+      ${data.items
+        .map(
+          (item) => `<div class="poster-item" data-poster-item="${item.id}" style="left:${item.x}px;top:${item.y}px;width:${item.width}px">
+            <div class="poster-photo is-${item.kind}">
+              ${item.image ? `<img src="${esc(item.image)}" alt="${esc(item.name)}" draggable="false" />` : `<span class="poster-photo-empty">${icon('image')}</span>`}
+            </div>
+            <div class="poster-name" data-poster-drag="item">${esc(item.name)}</div>
+            ${item.tags
+              .map(
+                (tag) => `<div class="poster-tag" data-poster-tag="${tag.id}" style="left:${tag.x}px;top:${tag.y}px">${esc(tag.text)}</div>`,
+              )
+              .join('')}
+          </div>`,
+        )
+        .join('')}
+      ${data.icons
+        .map(
+          (icon) => `<div class="poster-icon" data-poster-icon="${icon.id}" style="left:${icon.x}px;top:${icon.y}px;width:${icon.size}px">
+            <img src="${esc(icon.src)}" alt="" draggable="false" />
+            <button type="button" class="poster-icon-remove" data-action="poster-remove-icon" data-id="${icon.id}" aria-label="删除图标">×</button>
+          </div>`,
+        )
+        .join('')}
+    </div>
+    <div class="poster-footer">${esc(data.footer)}</div>`
+}
+
+function fitPosterEditor() {
+  const viewport = document.getElementById('poster-viewport')
+  const board = document.getElementById('poster-board')
+  if (!viewport || !board) return
+  const scale = Math.min(1, Math.max(0.2, viewport.clientWidth / 1080))
+  const height = state.dayPoster?.height || 1440
+  board.style.transform = `scale(${scale})`
+  viewport.style.height = `${Math.round(height * scale)}px`
+  if (state.dayPoster) state.dayPoster.scale = scale
+}
+
+function updatePosterTotals() {
+  const data = state.dayPoster
+  if (!data) return
+  const total = data.items.reduce(
+    (sum, item) => sum + item.tags.reduce((tagSum, tag) => tagSum + (Number(tag.kcal) || 0), 0),
+    0,
+  )
+  data.total = total
+  data.over = total > data.goal
+  data.remaining = Math.abs(data.goal - total)
+  const totalEl = document.querySelector('.poster-total')
+  if (totalEl) totalEl.innerHTML = `${total}<small>/ ${data.goal} kcal</small>`
+  const remainEl = document.querySelector('.poster-remain')
+  if (remainEl) {
+    remainEl.textContent = `${data.over ? '超出' : '剩余'} ${data.remaining} kcal`
+  }
+}
+
+function renderPosterBoard() {
+  const board = document.getElementById('poster-board')
+  if (!board || !state.dayPoster) return
+  board.innerHTML = posterBoardHTML()
+  fitPosterEditor()
+  bindPosterEditor()
+}
+
+function bindPosterEditor() {
+  const board = document.getElementById('poster-board')
+  if (!board || !state.dayPoster) return
+  const scale = () => state.dayPoster?.scale || 1
+  const makeDraggable = (element, onMove, onTap) => {
+    if (!element) return
+    element.addEventListener('pointerdown', (event) => {
+      if (event.button !== undefined && event.button !== 0) return
+      if (event.target.closest('[data-action="poster-remove-icon"]')) return
+      event.preventDefault()
+      const startX = event.clientX
+      const startY = event.clientY
+      let moved = false
+      const move = (moveEvent) => {
+        const dx = (moveEvent.clientX - startX) / scale()
+        const dy = (moveEvent.clientY - startY) / scale()
+        if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) moved = true
+        onMove(dx, dy)
+      }
+      const up = () => {
+        document.removeEventListener('pointermove', move)
+        document.removeEventListener('pointerup', up)
+        if (!moved && onTap) onTap()
+      }
+      document.addEventListener('pointermove', move)
+      document.addEventListener('pointerup', up)
+    })
+  }
+  board.querySelectorAll('[data-poster-item]').forEach((itemEl) => {
+    const item = state.dayPoster.items.find((entry) => entry.id === itemEl.dataset.posterItem)
+    if (!item) return
+    const start = { x: item.x, y: item.y }
+    const drag = (dx, dy) => {
+      item.x = start.x + dx
+      item.y = start.y + dy
+      itemEl.style.left = `${item.x}px`
+      itemEl.style.top = `${item.y}px`
+    }
+    makeDraggable(itemEl.querySelector('.poster-photo'), drag)
+    makeDraggable(itemEl.querySelector('.poster-name'), drag)
+  })
+  board.querySelectorAll('[data-poster-tag]').forEach((tagEl) => {
+    const itemEl = tagEl.closest('[data-poster-item]')
+    const item = state.dayPoster.items.find((entry) => entry.id === itemEl?.dataset.posterItem)
+    const tag = item?.tags.find((entry) => entry.id === tagEl.dataset.posterTag)
+    if (!tag) return
+    const start = { x: tag.x, y: tag.y }
+    makeDraggable(
+      tagEl,
+      (dx, dy) => {
+        tag.x = start.x + dx
+        tag.y = start.y + dy
+        tagEl.style.left = `${tag.x}px`
+        tagEl.style.top = `${tag.y}px`
+      },
+      () => {
+        const next = prompt('修改热量标签', tag.text)
+        if (next === null) return
+        tag.text = next.trim() || tag.text
+        const parsed = parseFloat(tag.text)
+        if (Number.isFinite(parsed)) tag.kcal = parsed
+        tagEl.textContent = tag.text
+        updatePosterTotals()
+      },
+    )
+  })
+  board.querySelectorAll('[data-poster-icon]').forEach((iconEl) => {
+    const icon = state.dayPoster.icons.find((entry) => entry.id === iconEl.dataset.posterIcon)
+    if (!icon) return
+    const start = { x: icon.x, y: icon.y }
+    makeDraggable(iconEl, (dx, dy) => {
+      icon.x = start.x + dx
+      icon.y = start.y + dy
+      iconEl.style.left = `${icon.x}px`
+      iconEl.style.top = `${icon.y}px`
+    })
+  })
+}
+
+function openDayPosterEditor() {
+  if (!state.day || !state.day.meals.length) {
+    toast('今天还没有记录，先记一笔吧')
+    return
+  }
+  state.dayPoster = buildDayPosterState()
+  openSheet(`
+    <div class="sheet-head">
+      <div><h2 class="sheet-title">编辑今日饮食图</h2><p class="sheet-sub">拖动照片和热量标签，点标签可以改文字</p></div>
+      <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
+    </div>
+    <div class="sheet-body poster-editor-sheet">
+      <div class="poster-editor-viewport" id="poster-viewport">
+        <div class="poster-board" id="poster-board" style="height:${state.dayPoster.height}px">${posterBoardHTML()}</div>
+      </div>
+      <div class="poster-editor-toolbar">
+        <div class="poster-palette">
+          <span>加图标</span>
+          ${POSTER_ICONS.map((item) => `<button type="button" class="poster-palette-btn" data-action="poster-add-icon" data-src="${esc(item.src)}" aria-label="添加${esc(item.label)}"><img src="${esc(item.src)}" alt="" /></button>`).join('')}
+        </div>
+        <button type="button" class="mini-btn" data-action="poster-reset">重置</button>
+      </div>
+      <p class="tiny poster-editor-hint">拖动照片、贴图、热量标签到想要的位置；点标签修改数字；图标可以拖动或删除。</p>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-primary btn-block" data-action="poster-export">${icon('check')} 生成图片</button>
+    </div>
+  `)
+  requestAnimationFrame(() => {
+    fitPosterEditor()
+    bindPosterEditor()
+  })
+}
+
+function addPosterIcon(src) {
+  if (!state.dayPoster || !src) return
+  const index = state.dayPoster.icons.length
+  state.dayPoster.icons.push({
+    id: `picon_${Date.now()}_${index}`,
+    src,
+    x: 390 + (index % 3) * 70,
+    y: 520 + Math.floor(index / 3) * 60,
+    size: 120,
+  })
+  renderPosterBoard()
+}
+
+function removePosterIcon(id) {
+  if (!state.dayPoster) return
+  state.dayPoster.icons = state.dayPoster.icons.filter((icon) => icon.id !== id)
+  renderPosterBoard()
+}
+
+function resetPosterEditor() {
+  state.dayPoster = buildDayPosterState()
+  renderPosterBoard()
+}
+
+function openGeneratedPosterSheet(poster) {
+  state.sharePoster = poster
+  state.shareRecipeName = `${currentAppName()}-今日饮食-${state.date}`
+  openSheet(`
+    <div class="sheet-head">
+      <div><h2 class="sheet-title">今日饮食图</h2><p class="sheet-sub">${esc(formatDate(state.date))} · 可以保存或直接分享</p></div>
+      <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
+    </div>
+    <div class="sheet-body">
+      <img class="share-poster" src="${esc(poster)}" alt="今日饮食图片" />
+      <div class="action-row" style="margin-top:14px">
+        <button class="btn btn-soft" data-action="share-poster">${icon('share')} 分享</button>
+        <button class="btn btn-primary" data-action="save-poster">${icon('download')} 保存图片</button>
+      </div>
+      <p class="tiny" style="margin:10px 0 0;text-align:center">保存到相册后，发朋友圈或发给朋友都可以。</p>
+    </div>
+  `)
+}
+
+async function exportPosterEditor() {
+  const board = document.getElementById('poster-board')
+  if (!board || !state.dayPoster) return
+  if (!window.html2canvas) {
+    const poster = await generateDayPoster()
+    closeSheet()
+    openGeneratedPosterSheet(poster)
+    return
+  }
+  const clone = board.cloneNode(true)
+  clone.style.transform = 'none'
+  clone.style.position = 'fixed'
+  clone.style.left = '-20000px'
+  clone.style.top = '0'
+  clone.style.width = '1080px'
+  clone.style.height = `${state.dayPoster.height}px`
+  clone.querySelectorAll('.poster-icon-remove').forEach((element) => element.remove())
+  document.body.appendChild(clone)
+  try {
+    await Promise.all(
+      [...clone.querySelectorAll('img')].map(
+        (img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise((resolve) => {
+                img.onload = resolve
+                img.onerror = resolve
+              }),
+      ),
+    )
+    const canvas = await window.html2canvas(clone, {
+      backgroundColor: '#fffaf4',
+      scale: 1,
+      width: 1080,
+      height: state.dayPoster.height,
+      logging: false,
+      useCORS: true,
+      windowWidth: 1080,
+      windowHeight: state.dayPoster.height,
+    })
+    const poster = canvas.toDataURL('image/jpeg', 0.92)
+    closeSheet()
+    openGeneratedPosterSheet(poster)
+  } catch {
+    toast('生成图片失败，请再试一次')
+  } finally {
+    clone.remove()
   }
 }
 
@@ -6367,7 +6931,7 @@ function openWaterCustom() {
     <div class="sheet-body">
       <label class="field"><span>水量（ml）</span><input class="input" id="water-custom-ml" type="number" inputmode="numeric" min="1" max="5000" value="250" /></label>
       <div class="chips" style="margin-top:10px">
-        ${[100, 125, 200, 350, 500].map((ml) => `<button class="chip" data-action="water-quick" data-ml="${ml}">${ml} ml</button>`).join('')}
+        ${[100, 175, 200, 350, 500].map((ml) => `<button class="chip" data-action="water-quick" data-ml="${ml}">${ml} ml</button>`).join('')}
       </div>
       <div class="action-row" style="margin-top:16px">
         <button class="btn btn-primary" data-action="water-custom-add">${icon('plus')} 增加</button>
@@ -8833,7 +9397,27 @@ document.addEventListener('click', async (event) => {
   }
 
   if (action === 'export-day') {
-    await exportDayImage()
+    openDayPosterEditor()
+    return
+  }
+
+  if (action === 'poster-add-icon') {
+    addPosterIcon(el.dataset.src)
+    return
+  }
+
+  if (action === 'poster-remove-icon') {
+    removePosterIcon(el.dataset.id)
+    return
+  }
+
+  if (action === 'poster-reset') {
+    resetPosterEditor()
+    return
+  }
+
+  if (action === 'poster-export') {
+    await exportPosterEditor()
     return
   }
 

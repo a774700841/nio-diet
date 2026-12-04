@@ -157,7 +157,7 @@ export const DISH_CALORIE_REFERENCE = {
   泡芙: { kcal: 250, category: '甜点其他' },
 }
 
-export const WATER_STEPS = [100, 125, 350]
+export const WATER_STEPS = [100, 175, 350]
 
 export const FOODS = [
   { name: '米饭', unit: '碗', kcal: 174, cat: '主食' },
