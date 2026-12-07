@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.54'
+} from './data.js?v=3.55'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.54'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.54'
+} from './db.js?v=3.55'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.55'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.54'
+const APP_VERSION = '3.55'
 
 const state = {
   tab: 'today',
@@ -602,6 +602,8 @@ function normalizeDay(raw) {
     weight: legacyWeight,
     weightMorning: morning,
     weightEvening: evening,
+    posterLayout:
+      day.posterLayout && typeof day.posterLayout === 'object' ? day.posterLayout : null,
   }
 }
 
@@ -3258,6 +3260,7 @@ function buildDayPosterState() {
     const name = group.length > 1 ? group.map((item) => item.name).join('、') : lead.name
     return {
       id: `pitem_${index}`,
+      leadId: String(lead.id),
       x: 46 + (index % 2) * 500,
       y: 330 + Math.floor(index / 2) * 350,
       width: 440,
@@ -3266,6 +3269,7 @@ function buildDayPosterState() {
       name,
       tags: group.map((item, tagIndex) => ({
         id: `ptag_${index}_${tagIndex}`,
+        itemId: String(item.id),
         text: `${summaryItemKcal(item)} kcal`,
         kcal: summaryItemKcal(item),
         x: 248,
@@ -3273,17 +3277,55 @@ function buildDayPosterState() {
       })),
     }
   })
+  let height = groups.length > 4 ? 1520 : 1440
+  let icons = []
+  const saved = day.posterLayout
+  if (saved && saved.version === 1) {
+    items.forEach((item) => {
+      const savedItem = (saved.items || []).find(
+        (entry) => String(entry.leadId) === String(item.leadId),
+      )
+      if (!savedItem) return
+      if (Number.isFinite(Number(savedItem.x))) item.x = Number(savedItem.x)
+      if (Number.isFinite(Number(savedItem.y))) item.y = Number(savedItem.y)
+      item.tags.forEach((tag) => {
+        const savedTag = (savedItem.tags || []).find(
+          (entry) => String(entry.itemId) === String(tag.itemId),
+        )
+        if (!savedTag) return
+        if (Number.isFinite(Number(savedTag.x))) tag.x = Number(savedTag.x)
+        if (Number.isFinite(Number(savedTag.y))) tag.y = Number(savedTag.y)
+        if (typeof savedTag.text === 'string' && savedTag.text.trim()) tag.text = savedTag.text
+        if (Number.isFinite(Number(savedTag.kcal))) tag.kcal = Number(savedTag.kcal)
+      })
+    })
+    icons = (saved.icons || [])
+      .filter((icon) => icon && icon.src)
+      .map((icon, index) => ({
+        id: icon.id || `picon_saved_${index}`,
+        src: icon.src,
+        x: Number(icon.x) || 0,
+        y: Number(icon.y) || 0,
+        size: Number(icon.size) || 120,
+      }))
+    height = Math.max(height, Number(saved.height) || 0)
+  }
+  const tagTotal = items.reduce(
+    (sum, item) => sum + item.tags.reduce((tagSum, tag) => tagSum + (Number(tag.kcal) || 0), 0),
+    0,
+  )
+  const displayTotal = groups.length === items.length ? tagTotal : total
   return {
     heading,
-    total,
+    total: displayTotal,
     goal,
     burned: totals.burned,
-    over,
-    remaining,
+    over: displayTotal > goal,
+    remaining: Math.abs(goal - displayTotal),
     items,
-    icons: [],
+    icons,
     footer: `${currentAppName()} · ${formatDate(state.date)} 今日饮食`,
-    height: groups.length > 4 ? 1520 : 1440,
+    height,
     scale: 1,
   }
 }
@@ -3341,6 +3383,36 @@ function fitPosterEditor() {
   board.style.transform = `scale(${scale})`
   viewport.style.height = `${Math.round(height * scale)}px`
   if (state.dayPoster) state.dayPoster.scale = scale
+}
+
+async function saveDayPosterLayout() {
+  const data = state.dayPoster
+  if (!data || !state.day) return
+  state.day.posterLayout = {
+    version: 1,
+    height: data.height,
+    items: data.items.map((item) => ({
+      leadId: item.leadId,
+      x: Math.round(item.x),
+      y: Math.round(item.y),
+      tags: item.tags.map((tag) => ({
+        itemId: tag.itemId,
+        x: Math.round(tag.x),
+        y: Math.round(tag.y),
+        text: tag.text,
+        kcal: tag.kcal,
+      })),
+    })),
+    icons: data.icons.map((icon) => ({
+      id: icon.id,
+      src: icon.src,
+      x: Math.round(icon.x),
+      y: Math.round(icon.y),
+      size: icon.size,
+    })),
+    updatedAt: Date.now(),
+  }
+  await saveCurrentDay()
 }
 
 function updatePosterTotals() {
@@ -3457,7 +3529,7 @@ function openDayPosterEditor() {
   openSheet(`
     <div class="sheet-head">
       <div><h2 class="sheet-title">编辑今日饮食图</h2><p class="sheet-sub">拖动照片和热量标签，点标签可以改文字</p></div>
-      <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
+      <button class="close-btn" data-action="poster-close" aria-label="保存并关闭">×</button>
     </div>
     <div class="sheet-body poster-editor-sheet">
       <div class="poster-editor-viewport" id="poster-viewport">
@@ -3470,7 +3542,7 @@ function openDayPosterEditor() {
         </div>
         <button type="button" class="mini-btn" data-action="poster-reset">重置</button>
       </div>
-      <p class="tiny poster-editor-hint">拖动照片、贴图、热量标签到想要的位置；点标签修改数字；图标可以拖动或删除。</p>
+      <p class="tiny poster-editor-hint">拖动照片、贴图、热量标签到想要的位置；点标签修改数字；图标可以拖动或删除。生成图片后会记住这次排版。</p>
     </div>
     <div class="sheet-footer">
       <button class="btn btn-primary btn-block" data-action="poster-export">${icon('check')} 生成图片</button>
@@ -3528,6 +3600,8 @@ function openGeneratedPosterSheet(poster) {
 async function exportPosterEditor() {
   const board = document.getElementById('poster-board')
   if (!board || !state.dayPoster) return
+  await saveDayPosterLayout()
+  if (document.fonts?.ready) await document.fonts.ready
   if (!window.html2canvas) {
     const poster = await generateDayPoster()
     closeSheet()
@@ -8745,6 +8819,7 @@ document.addEventListener('click', async (event) => {
 
   if (action === 'close-modal') {
     if (el.classList.contains('modal-backdrop') && event.target.closest('.sheet')) return
+    if (state.dayPoster) await saveDayPosterLayout()
     closeSheet()
     return
   }
@@ -9398,6 +9473,12 @@ document.addEventListener('click', async (event) => {
 
   if (action === 'export-day') {
     openDayPosterEditor()
+    return
+  }
+
+  if (action === 'poster-close') {
+    await saveDayPosterLayout()
+    closeSheet()
     return
   }
 
