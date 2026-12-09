@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.55'
+} from './data.js?v=3.56'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.55'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.55'
+} from './db.js?v=3.56'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.56'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.55'
+const APP_VERSION = '3.56'
 
 const state = {
   tab: 'today',
@@ -4768,7 +4768,7 @@ function renderTrends(days, weightSeries = []) {
         </div>
       </div>
       ${barChart(days, 'consumed', maxKcal, goal, 'kcal')}
-      <div class="chart-legend"><span><i></i>摄入</span><span><i style="background:var(--danger)"></i>目标 ${goal}</span></div>
+      <div class="chart-legend"><span><i style="background:#5aab8b"></i>达标</span><span><i style="background:var(--danger)"></i>超标</span><span><i class="legend-line"></i>目标 ${goal}</span></div>
       <div class="trend-stats">
         <div class="trend-stat"><span>平均摄入</span><strong>${avgKcal} kcal</strong></div>
         <div class="trend-stat"><span>记录天数</span><strong>${active.length} 天</strong></div>
@@ -4823,8 +4823,15 @@ function barChart(days, key, max, goal, unit, water = false) {
           const value = Number(day[key]) || 0
           const height = clamp((value / max) * 100, value ? 2 : 0, 100)
           const showLabel = days.length <= 10 || index % 5 === 0 || index === days.length - 1
-          return `<div class="bar-col ${day.isToday ? 'today' : ''}" title="${day.date} ${value} ${unit}">
-            <div class="bar ${water ? 'water' : 'accent'} ${value > goal && goal ? 'over' : ''}" style="height:${height}%"></div>
+          // 摄入柱：净摄入（摄入 - 运动）不超过目标就算达标，显示绿色
+          const burned = water ? 0 : Number(day.burned) || 0
+          const net = value - burned
+          const tone = water ? 'water' : goal ? (net > goal ? 'over' : 'good') : 'accent'
+          const tip = burned
+            ? `${day.date} 摄入 ${value} ${unit} · 运动 -${burned} · 净 ${net} ${unit}`
+            : `${day.date} ${value} ${unit}`
+          return `<div class="bar-col ${day.isToday ? 'today' : ''}" title="${tip}">
+            <div class="bar ${tone}" style="height:${height}%"></div>
             <span class="bar-label">${showLabel ? esc(day.label || shortDate(day.date)) : ''}</span>
           </div>`
         })

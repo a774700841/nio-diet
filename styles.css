@@ -1737,6 +1737,18 @@ textarea.input {
   background: var(--danger);
 }
 
+.bar.good {
+  background: #5aab8b;
+}
+
+.chart-legend i.legend-line {
+  height: 0;
+  border-top: 1px dashed var(--primary);
+  border-radius: 0;
+  background: none;
+  transform: translateY(-3px);
+}
+
 .bar-value {
   position: absolute;
   top: 0;
