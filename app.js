@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.56'
+} from './data.js?v=3.57'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.56'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.56'
+} from './db.js?v=3.57'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.57'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.56'
+const APP_VERSION = '3.57'
 
 const state = {
   tab: 'today',
@@ -838,11 +838,15 @@ function normalizeRecipeVersion(version, index, recipe, category) {
     images.push(...version.images.filter((src) => typeof src === 'string' && src))
   }
   if (typeof version?.image === 'string' && version.image) images.push(version.image)
+  const difficulty = String(version?.difficulty || '').trim()
   return {
     id: String(version?.id || createRecipeVersionId()),
     label: String(version?.label || '').trim() || `做法 ${index + 1}`,
     calories,
     caloriesEstimated: hasStoredCalories ? Boolean(version.caloriesEstimated) : true,
+    time: Math.max(0, Math.min(1440, Math.round(Number(version?.time) || 0))),
+    difficulty: ['简单', '中等', '较难'].includes(difficulty) ? difficulty : '',
+    servings: Math.max(0, Math.min(20, Math.round(Number(version?.servings) || 0))),
     ingredients,
     price: recipePrice({ ingredients }),
     note: String(version?.note || ''),
@@ -1123,9 +1127,9 @@ function toast(message) {
   toast.timer = setTimeout(() => el.classList.remove('show'), 1800)
 }
 
-function openSheet(html) {
+function openSheet(html, variant = '') {
   const root = document.getElementById('modal-root')
-  root.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`
+  root.innerHTML = `<div class="modal-backdrop${variant ? ` ${variant}-backdrop` : ''}" data-action="close-modal"><div class="sheet${variant ? ` ${variant}` : ''}" role="dialog" aria-modal="true">${html}</div></div>`
   document.body.classList.add('modal-open')
   setTimeout(() => {
     const input = root.querySelector(
@@ -5635,6 +5639,9 @@ function blankRecipeDraft() {
     label: '做法 1',
     calories: categoryDefaultKcal(category),
     caloriesEstimated: true,
+    time: 0,
+    difficulty: '',
+    servings: 0,
     ingredients: [],
     price: 0,
     note: '',
@@ -5667,6 +5674,9 @@ function recipeToDraft(recipe) {
       label: version.label,
       calories: version.calories,
       caloriesEstimated: Boolean(version.caloriesEstimated),
+      time: Number(version.time) || 0,
+      difficulty: version.difficulty || '',
+      servings: Number(version.servings) || 0,
       ingredients: (version.ingredients || []).map((item) => ({ ...item })),
       price: recipePrice(version),
       note: version.note || '',
@@ -5695,6 +5705,9 @@ function createDraftRecipeVersion(draft, source) {
     label: `做法 ${index}`,
     calories: source?.calories ?? categoryDefaultKcal(draft.category),
     caloriesEstimated: source ? Boolean(source.caloriesEstimated) : true,
+    time: Number(source?.time) || 0,
+    difficulty: source?.difficulty || '',
+    servings: Number(source?.servings) || 0,
     ingredients,
     price: recipePrice({ ingredients }),
     note: source?.note || '',
@@ -5784,6 +5797,20 @@ function recipeFormHTML() {
           </label>
         </div>
         <p class="tiny recipe-form-hint" id="recipe-kcal-hint">${version.caloriesEstimated ? '已按常见菜品/分类填入参考值，可以手动修改。' : '手动填写的热量。'}</p>
+        <div class="form-grid recipe-meta-grid">
+          <label class="field"><span>时间（分钟）</span>
+            <input class="input" id="recipe-time" type="number" inputmode="numeric" min="0" max="1440" value="${version.time ? Number(version.time) : ''}" placeholder="30" />
+          </label>
+          <label class="field"><span>难度</span>
+            <select class="input" id="recipe-difficulty">
+              <option value="" ${version.difficulty ? '' : 'selected'}>不填</option>
+              ${['简单', '中等', '较难'].map((level) => `<option value="${level}" ${version.difficulty === level ? 'selected' : ''}>${level}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field"><span>份量（人份）</span>
+            <input class="input" id="recipe-servings" type="number" inputmode="numeric" min="0" max="20" value="${version.servings ? Number(version.servings) : ''}" placeholder="1" />
+          </label>
+        </div>
       </section>
 
       <section class="recipe-form-card">
@@ -5826,8 +5853,8 @@ function recipeFormHTML() {
       </section>
 
       <section class="recipe-form-card">
-        <div class="recipe-form-head"><h3>备注 / 做法</h3><span>下次参考</span></div>
-        <textarea class="input recipe-form-note" id="recipe-note" aria-label="备注 / 做法" placeholder="可以写做法、口味、下次想改进的地方">${esc(version.note)}</textarea>
+        <div class="recipe-form-head"><h3>做法步骤</h3><span>每行一步，自动编号</span></div>
+        <textarea class="input recipe-form-note" id="recipe-note" aria-label="做法步骤" placeholder="每行写一步，例如：&#10;猪骨冷水下锅，加姜片和料酒焯水&#10;砂锅加水，放入食材小火慢炖&#10;最后加盐调味">${esc(version.note)}</textarea>
       </section>
 
       ${versions.length > 1 ? `<button type="button" class="recipe-form-delete-version" data-action="form-delete-version">${icon('trash')} 删除当前做法</button>` : ''}
@@ -5881,6 +5908,14 @@ function captureRecipeFormDraft() {
       rawCalories === '' ? categoryDefaultKcal(draft.category) : Number(rawCalories)
     version.caloriesEstimated = rawCalories === '' ? true : Boolean(state.recipeCaloriesEstimated)
   }
+  const timeEl = document.getElementById('recipe-time')
+  if (timeEl) version.time = Math.max(0, Math.min(1440, Math.round(Number(timeEl.value) || 0)))
+  const difficultyEl = document.getElementById('recipe-difficulty')
+  if (difficultyEl) {
+    version.difficulty = ['简单', '中等', '较难'].includes(difficultyEl.value) ? difficultyEl.value : ''
+  }
+  const servingsEl = document.getElementById('recipe-servings')
+  if (servingsEl) version.servings = Math.max(0, Math.min(20, Math.round(Number(servingsEl.value) || 0)))
   version.ingredients = [...document.querySelectorAll('#ingredient-list .ingredient-row')]
     .map((row) => ({
       name: row.querySelector('.ing-name')?.value.trim() || '',
@@ -5908,7 +5943,60 @@ function recipeDetailSubHTML(recipe, version) {
   const calories = recipeCalories(version)
   const price = recipePrice(version)
   const multiple = (recipe.versions || []).length > 1
-  return `${esc(category)}${multiple ? ` · ${esc(version.label)}` : ''} · ${calories} kcal${version.caloriesEstimated ? '（参考）' : ''}${price > 0 ? ` · 食材 ¥${formatMoney(price)}` : ''}`
+  const meta = [
+    version.time ? `${version.time} 分钟` : '',
+    version.difficulty ? esc(version.difficulty) : '',
+    version.servings ? `${version.servings} 人份` : '',
+    esc(category),
+    multiple ? esc(version.label) : '',
+    `${calories} kcal${version.caloriesEstimated ? '（参考）' : ''}`,
+    price > 0 ? `食材 ¥${formatMoney(price)}` : '',
+  ].filter(Boolean)
+  return meta.join(' · ')
+}
+
+function recipeStepList(text) {
+  let raw = String(text || '')
+    .replace(/\r/g, '')
+    .trim()
+  if (!raw) return []
+  // 允许在备注里写成「1. xx 2. xx」或每行一步，详情页统一自动编号
+  raw = raw
+    .replace(/([。；;！!？?])\s*(?=\d{1,2}\s*[.、)）](?!\d))/g, '$1\n')
+    .replace(/\s+(?=\d{1,2}\s*[.、)）](?!\d)\s*\S)/g, '\n')
+  return raw
+    .split(/\n+/)
+    .map((line) => line.replace(/^\s*(?:\d{1,2}\s*[.、)）](?!\d)|[•·\-–—])\s*/, '').trim())
+    .filter(Boolean)
+}
+
+function recipeIngredientsChipsHTML(version) {
+  const items = version.ingredients || []
+  if (!items.length) return '<p class="rd-empty">还没有添加食材。</p>'
+  const price = recipePrice(version)
+  return `<div class="rd-ingredients">
+      ${items
+        .map(
+          (item) =>
+            `<span class="rd-ingredient"><strong>${esc(item.name)}</strong><span>${item.amount ? `${item.amount} ${esc(item.unit)}` : '适量'}</span>${Number(item.price) > 0 ? `<em>¥${formatMoney(item.price)}</em>` : ''}</span>`,
+        )
+        .join('')}
+    </div>
+    ${price > 0 ? `<div class="rd-price-total">食材合计 <strong>¥${formatMoney(price)}</strong></div>` : ''}`
+}
+
+function recipeStepsHTML(version) {
+  const steps = recipeStepList(version.note)
+  if (!steps.length) {
+    return '<p class="rd-empty">还没有写做法，点下方「编辑当前做法」补充，每行一步即可自动编号。</p>'
+  }
+  return `<div class="rd-steps">
+    ${steps
+      .map(
+        (step, index) => `<div class="rd-step"><span class="rd-step-no">${index + 1}</span><p>${esc(step)}</p></div>`,
+      )
+      .join('')}
+  </div>`
 }
 
 function recipeVersionTabsHTML(recipe, activeId) {
@@ -5965,29 +6053,16 @@ function recipeGalleryHTML(recipe, version) {
 }
 
 function recipeVersionPanelHTML(recipe, version) {
-  const category = recipeCategory(recipe)
-  const calories = recipeCalories(version)
-  const price = recipePrice(version)
+  const ingredients = version.ingredients || []
   return `${recipeGalleryHTML(recipe, version)}
-    <div class="rd-meta">
-      <span class="rc-cat" style="background:${esc(categoryColor(category))};color:var(--ink)">${esc(category)}</span>
-      <span class="rc-kcal">${calories} kcal${version.caloriesEstimated ? ' · 参考' : ''}</span>
-      ${price > 0 ? `<span class="rc-price">食材 ¥${formatMoney(price)}</span>` : ''}
-    </div>
-    ${
-      (version.ingredients || []).length
-        ? `<div class="ingredients-block">
-            <h4>食材</h4>
-            ${version.ingredients
-              .map(
-                (item) => `<div class="ingredient-item"><span>${esc(item.name)}</span><span>${item.amount ? `${item.amount} ${item.unit}` : '适量'}</span>${Number(item.price) > 0 ? `<small class="ingredient-price">¥${formatMoney(item.price)}</small>` : ''}</div>`,
-              )
-              .join('')}
-            ${price > 0 ? `<div class="ingredient-total">食材合计 <strong>¥${formatMoney(price)}</strong></div>` : ''}
-          </div>`
-        : ''
-    }
-    <div class="recipe-notes">${esc(version.note || '这个做法还没有备注，下次做完可以补上。')}</div>`
+    <section class="rd-section">
+      <h3 class="rd-section-title">食材${ingredients.length ? `<small>${ingredients.length} 种</small>` : ''}</h3>
+      ${recipeIngredientsChipsHTML(version)}
+    </section>
+    <section class="rd-section">
+      <h3 class="rd-section-title">做法</h3>
+      ${recipeStepsHTML(version)}
+    </section>`
 }
 
 function recipeDetailSubactionsHTML(recipe, version) {
@@ -6004,22 +6079,25 @@ function openRecipeDetail(id, versionId) {
   const version = recipeVersionById(recipe, versionId) || recipePrimaryVersion(recipe)
   if (!version) return
   state.recipeDetailVersionId = version.id
-  openSheet(`
-    <div class="sheet-head">
-      <div><h2 class="sheet-title">${esc(recipe.name)}</h2><p class="sheet-sub" id="recipe-detail-sub">${recipeDetailSubHTML(recipe, version)}</p></div>
-      <button class="close-btn" data-action="close-modal" aria-label="关闭">×</button>
+  openSheet(
+    `
+    <div class="sheet-head rd-head">
+      <div class="rd-head-main"><h2 class="sheet-title rd-title">${esc(recipe.name)}</h2><p class="sheet-sub rd-sub" id="recipe-detail-sub">${recipeDetailSubHTML(recipe, version)}</p></div>
+      <button class="rd-close" data-action="close-modal" aria-label="返回">返回</button>
     </div>
-    <div class="sheet-body">
+    <div class="sheet-body rd-body">
       <div class="recipe-version-tabs" id="recipe-detail-tabs">${recipeVersionTabsHTML(recipe, version.id)}</div>
       <div id="recipe-detail-version">${recipeVersionPanelHTML(recipe, version)}</div>
-      ${(recipe.tags || []).length ? `<div class="rc-tags" style="margin-top:10px">${(recipe.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>` : ''}
+      ${(recipe.tags || []).length ? `<div class="rd-tags">${(recipe.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div>` : ''}
       <div class="recipe-detail-actions">
         <button class="btn btn-soft" data-action="edit-recipe" data-id="${recipe.id}">${icon('edit')} 编辑当前做法</button>
         <button class="btn btn-primary" data-action="add-recipe-version" data-id="${recipe.id}">${icon('plus')} 新做法</button>
       </div>
       <div class="recipe-detail-subactions" id="recipe-detail-subactions">${recipeDetailSubactionsHTML(recipe, version)}</div>
     </div>
-  `)
+  `,
+    'recipe-detail-sheet',
+  )
   bindRecipeGallery(document.getElementById('recipe-detail-version'))
   requestAnimationFrame(() => centerRecipeVersionTab())
 }
