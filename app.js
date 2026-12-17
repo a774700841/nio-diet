@@ -7,7 +7,7 @@ import {
   ACTIVITY_LEVELS,
   RECIPE_CATEGORIES,
   DISH_CALORIE_REFERENCE,
-} from './data.js?v=3.57'
+} from './data.js?v=3.58'
 import {
   kvGet,
   kvSet,
@@ -16,8 +16,8 @@ import {
   saveRecipe,
   removeRecipe,
   clearAll,
-} from './db.js?v=3.57'
-import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.57'
+} from './db.js?v=3.58'
+import { makeFoodSticker, buildFoodSticker } from './sticker.js?v=3.58'
 
 const MEAL_LABELS = Object.fromEntries(MEALS.map((meal) => [meal.key, meal.label]))
 const POOP_TYPES = [
@@ -41,7 +41,7 @@ function poopAmountInfo(key) {
   return POOP_AMOUNTS.find((item) => item.key === key) || POOP_AMOUNTS[1]
 }
 const TAB_KEYS = ['today', 'trends', 'recipes', 'settings']
-const APP_VERSION = '3.57'
+const APP_VERSION = '3.58'
 
 const state = {
   tab: 'today',
@@ -3262,12 +3262,18 @@ function buildDayPosterState() {
     const image = source || foodArtImageSource(lead.name)
     const kind = source ? (summaryItemIsSticker(lead) ? 'sticker' : 'photo') : 'art'
     const name = group.length > 1 ? group.map((item) => item.name).join('、') : lead.name
+    const baseX = 46 + (index % 2) * 500
+    const baseY = 330 + Math.floor(index / 2) * 350
     return {
       id: `pitem_${index}`,
       leadId: String(lead.id),
-      x: 46 + (index % 2) * 500,
-      y: 330 + Math.floor(index / 2) * 350,
-      width: 440,
+      x: baseX + 70,
+      y: baseY,
+      size: 300,
+      nameX: baseX,
+      nameY: baseY + 318,
+      nameWidth: 440,
+      nameSize: 28,
       image,
       kind,
       name,
@@ -3276,29 +3282,56 @@ function buildDayPosterState() {
         itemId: String(item.id),
         text: `${summaryItemKcal(item)} kcal`,
         kcal: summaryItemKcal(item),
-        x: 248,
-        y: 22 + tagIndex * 48,
+        x: baseX + 248,
+        y: baseY + 22 + tagIndex * 48,
+        size: 24,
       })),
     }
   })
   let height = groups.length > 4 ? 1520 : 1440
   let icons = []
   const saved = day.posterLayout
-  if (saved && saved.version === 1) {
+  if (saved && (saved.version === 1 || saved.version === 2)) {
+    const isV2 = Number(saved.version) >= 2
     items.forEach((item) => {
       const savedItem = (saved.items || []).find(
         (entry) => String(entry.leadId) === String(item.leadId),
       )
       if (!savedItem) return
-      if (Number.isFinite(Number(savedItem.x))) item.x = Number(savedItem.x)
-      if (Number.isFinite(Number(savedItem.y))) item.y = Number(savedItem.y)
+      const oldX = Number(savedItem.x)
+      const oldY = Number(savedItem.y)
+      if (isV2) {
+        if (Number.isFinite(Number(savedItem.x))) item.x = Number(savedItem.x)
+        if (Number.isFinite(Number(savedItem.y))) item.y = Number(savedItem.y)
+        if (Number.isFinite(Number(savedItem.size))) item.size = clamp(Number(savedItem.size), 100, 680)
+        if (Number.isFinite(Number(savedItem.nameX))) item.nameX = Number(savedItem.nameX)
+        if (Number.isFinite(Number(savedItem.nameY))) item.nameY = Number(savedItem.nameY)
+        if (Number.isFinite(Number(savedItem.nameWidth))) item.nameWidth = Number(savedItem.nameWidth)
+        if (Number.isFinite(Number(savedItem.nameSize))) item.nameSize = clamp(Number(savedItem.nameSize), 16, 72)
+      } else {
+        // v1 旧排版：x/y 是整张卡片（宽 440）的左上角，照片 300 居中、文字在照片下方
+        if (Number.isFinite(oldX)) {
+          item.x = oldX + 70
+          item.nameX = oldX
+        }
+        if (Number.isFinite(oldY)) {
+          item.y = oldY
+          item.nameY = oldY + 318
+        }
+      }
       item.tags.forEach((tag) => {
         const savedTag = (savedItem.tags || []).find(
           (entry) => String(entry.itemId) === String(tag.itemId),
         )
         if (!savedTag) return
-        if (Number.isFinite(Number(savedTag.x))) tag.x = Number(savedTag.x)
-        if (Number.isFinite(Number(savedTag.y))) tag.y = Number(savedTag.y)
+        if (isV2) {
+          if (Number.isFinite(Number(savedTag.x))) tag.x = Number(savedTag.x)
+          if (Number.isFinite(Number(savedTag.y))) tag.y = Number(savedTag.y)
+          if (Number.isFinite(Number(savedTag.size))) tag.size = clamp(Number(savedTag.size), 14, 72)
+        } else {
+          if (Number.isFinite(Number(savedTag.x)) && Number.isFinite(oldX)) tag.x = oldX + Number(savedTag.x)
+          if (Number.isFinite(Number(savedTag.y)) && Number.isFinite(oldY)) tag.y = oldY + Number(savedTag.y)
+        }
         if (typeof savedTag.text === 'string' && savedTag.text.trim()) tag.text = savedTag.text
         if (Number.isFinite(Number(savedTag.kcal))) tag.kcal = Number(savedTag.kcal)
       })
@@ -3353,24 +3386,31 @@ function posterBoardHTML() {
     <div class="poster-content">
       ${data.items
         .map(
-          (item) => `<div class="poster-item" data-poster-item="${item.id}" style="left:${item.x}px;top:${item.y}px;width:${item.width}px">
-            <div class="poster-photo is-${item.kind}">
+          (item) => `<div class="poster-photo is-${item.kind}" data-poster-photo="${item.id}" style="left:${item.x}px;top:${item.y}px;width:${item.size}px;height:${item.size}px">
               ${item.image ? `<img src="${esc(item.image)}" alt="${esc(item.name)}" draggable="false" />` : `<span class="poster-photo-empty">${icon('image')}</span>`}
+              <span class="poster-resize-handle" data-poster-resize="photo" data-id="${item.id}" aria-hidden="true"></span>
             </div>
-            <div class="poster-name" data-poster-drag="item">${esc(item.name)}</div>
+            <div class="poster-name" data-poster-name="${item.id}" style="left:${item.nameX}px;top:${item.nameY}px;width:${item.nameWidth}px;font-size:${item.nameSize}px">
+              <span class="poster-name-text">${esc(item.name)}</span>
+              <span class="poster-resize-handle" data-poster-resize="name" data-id="${item.id}" aria-hidden="true"></span>
+            </div>
             ${item.tags
               .map(
-                (tag) => `<div class="poster-tag" data-poster-tag="${tag.id}" style="left:${tag.x}px;top:${tag.y}px">${esc(tag.text)}</div>`,
+                (tag) =>
+                  `<div class="poster-tag" data-poster-tag="${tag.id}" data-item-id="${item.id}" style="left:${tag.x}px;top:${tag.y}px;font-size:${tag.size}px;height:${Math.round(tag.size * 1.9)}px;padding:0 ${Math.round(tag.size * 0.75)}px">
+                    <span class="poster-tag-text">${esc(tag.text)}</span>
+                    <span class="poster-resize-handle" data-poster-resize="tag" data-id="${tag.id}" aria-hidden="true"></span>
+                  </div>`,
               )
-              .join('')}
-          </div>`,
+              .join('')}`,
         )
         .join('')}
       ${data.icons
         .map(
-          (icon) => `<div class="poster-icon" data-poster-icon="${icon.id}" style="left:${icon.x}px;top:${icon.y}px;width:${icon.size}px">
+          (icon) => `<div class="poster-icon" data-poster-icon="${icon.id}" style="left:${icon.x}px;top:${icon.y}px;width:${icon.size}px;height:${icon.size}px">
             <img src="${esc(icon.src)}" alt="" draggable="false" />
             <button type="button" class="poster-icon-remove" data-action="poster-remove-icon" data-id="${icon.id}" aria-label="删除图标">×</button>
+            <span class="poster-resize-handle" data-poster-resize="icon" data-id="${icon.id}" aria-hidden="true"></span>
           </div>`,
         )
         .join('')}
@@ -3393,16 +3433,22 @@ async function saveDayPosterLayout() {
   const data = state.dayPoster
   if (!data || !state.day) return
   state.day.posterLayout = {
-    version: 1,
+    version: 2,
     height: data.height,
     items: data.items.map((item) => ({
       leadId: item.leadId,
       x: Math.round(item.x),
       y: Math.round(item.y),
+      size: Math.round(item.size),
+      nameX: Math.round(item.nameX),
+      nameY: Math.round(item.nameY),
+      nameWidth: Math.round(item.nameWidth),
+      nameSize: Math.round(item.nameSize),
       tags: item.tags.map((tag) => ({
         itemId: tag.itemId,
         x: Math.round(tag.x),
         y: Math.round(tag.y),
+        size: Math.round(tag.size),
         text: tag.text,
         kcal: tag.kcal,
       })),
@@ -3445,6 +3491,13 @@ function renderPosterBoard() {
   bindPosterEditor()
 }
 
+function applyPosterTagSize(element, size) {
+  const value = Number(size) || 24
+  element.style.fontSize = `${value}px`
+  element.style.height = `${Math.round(value * 1.9)}px`
+  element.style.padding = `0 ${Math.round(value * 0.75)}px`
+}
+
 function bindPosterEditor() {
   const board = document.getElementById('poster-board')
   if (!board || !state.dayPoster) return
@@ -3453,7 +3506,7 @@ function bindPosterEditor() {
     if (!element) return
     element.addEventListener('pointerdown', (event) => {
       if (event.button !== undefined && event.button !== 0) return
-      if (event.target.closest('[data-action="poster-remove-icon"]')) return
+      if (event.target.closest('[data-action="poster-remove-icon"], [data-poster-resize]')) return
       event.preventDefault()
       const startX = event.clientX
       const startY = event.clientY
@@ -3467,28 +3520,79 @@ function bindPosterEditor() {
       const up = () => {
         document.removeEventListener('pointermove', move)
         document.removeEventListener('pointerup', up)
+        document.removeEventListener('pointercancel', up)
         if (!moved && onTap) onTap()
       }
       document.addEventListener('pointermove', move)
       document.addEventListener('pointerup', up)
+      document.addEventListener('pointercancel', up)
     })
   }
-  board.querySelectorAll('[data-poster-item]').forEach((itemEl) => {
-    const item = state.dayPoster.items.find((entry) => entry.id === itemEl.dataset.posterItem)
+  const makeResizable = (handleEl, begin, onResize) => {
+    if (!handleEl) return
+    handleEl.addEventListener('pointerdown', (event) => {
+      if (event.button !== undefined && event.button !== 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const startX = event.clientX
+      const startY = event.clientY
+      const base = begin()
+      const move = (moveEvent) => {
+        const dx = (moveEvent.clientX - startX) / scale()
+        const dy = (moveEvent.clientY - startY) / scale()
+        onResize(dx, dy, base)
+      }
+      const up = () => {
+        document.removeEventListener('pointermove', move)
+        document.removeEventListener('pointerup', up)
+        document.removeEventListener('pointercancel', up)
+      }
+      document.addEventListener('pointermove', move)
+      document.addEventListener('pointerup', up)
+      document.addEventListener('pointercancel', up)
+    })
+  }
+  board.querySelectorAll('[data-poster-photo]').forEach((photoEl) => {
+    const item = state.dayPoster.items.find((entry) => entry.id === photoEl.dataset.posterPhoto)
     if (!item) return
     const start = { x: item.x, y: item.y }
-    const drag = (dx, dy) => {
+    makeDraggable(photoEl, (dx, dy) => {
       item.x = start.x + dx
       item.y = start.y + dy
-      itemEl.style.left = `${item.x}px`
-      itemEl.style.top = `${item.y}px`
-    }
-    makeDraggable(itemEl.querySelector('.poster-photo'), drag)
-    makeDraggable(itemEl.querySelector('.poster-name'), drag)
+      photoEl.style.left = `${item.x}px`
+      photoEl.style.top = `${item.y}px`
+    })
+    makeResizable(
+      photoEl.querySelector('[data-poster-resize="photo"]'),
+      () => item.size,
+      (dx, dy, startSize) => {
+        item.size = clamp(Math.round(startSize + (dx + dy) / 2), 100, 680)
+        photoEl.style.width = `${item.size}px`
+        photoEl.style.height = `${item.size}px`
+      },
+    )
+  })
+  board.querySelectorAll('[data-poster-name]').forEach((nameEl) => {
+    const item = state.dayPoster.items.find((entry) => entry.id === nameEl.dataset.posterName)
+    if (!item) return
+    const start = { x: item.nameX, y: item.nameY }
+    makeDraggable(nameEl, (dx, dy) => {
+      item.nameX = start.x + dx
+      item.nameY = start.y + dy
+      nameEl.style.left = `${item.nameX}px`
+      nameEl.style.top = `${item.nameY}px`
+    })
+    makeResizable(
+      nameEl.querySelector('[data-poster-resize="name"]'),
+      () => item.nameSize,
+      (dx, dy, startSize) => {
+        item.nameSize = clamp(Math.round(startSize + (dx + dy) / 3), 16, 72)
+        nameEl.style.fontSize = `${item.nameSize}px`
+      },
+    )
   })
   board.querySelectorAll('[data-poster-tag]').forEach((tagEl) => {
-    const itemEl = tagEl.closest('[data-poster-item]')
-    const item = state.dayPoster.items.find((entry) => entry.id === itemEl?.dataset.posterItem)
+    const item = state.dayPoster.items.find((entry) => entry.id === tagEl.dataset.itemId)
     const tag = item?.tags.find((entry) => entry.id === tagEl.dataset.posterTag)
     if (!tag) return
     const start = { x: tag.x, y: tag.y }
@@ -3506,8 +3610,17 @@ function bindPosterEditor() {
         tag.text = next.trim() || tag.text
         const parsed = parseFloat(tag.text)
         if (Number.isFinite(parsed)) tag.kcal = parsed
-        tagEl.textContent = tag.text
+        const textEl = tagEl.querySelector('.poster-tag-text')
+        if (textEl) textEl.textContent = tag.text
         updatePosterTotals()
+      },
+    )
+    makeResizable(
+      tagEl.querySelector('[data-poster-resize="tag"]'),
+      () => tag.size,
+      (dx, dy, startSize) => {
+        tag.size = clamp(Math.round(startSize + (dx + dy) / 3), 14, 72)
+        applyPosterTagSize(tagEl, tag.size)
       },
     )
   })
@@ -3521,6 +3634,15 @@ function bindPosterEditor() {
       iconEl.style.left = `${icon.x}px`
       iconEl.style.top = `${icon.y}px`
     })
+    makeResizable(
+      iconEl.querySelector('[data-poster-resize="icon"]'),
+      () => icon.size,
+      (dx, dy, startSize) => {
+        icon.size = clamp(Math.round(startSize + (dx + dy) / 2), 60, 420)
+        iconEl.style.width = `${icon.size}px`
+        iconEl.style.height = `${icon.size}px`
+      },
+    )
   })
 }
 
@@ -3532,7 +3654,7 @@ function openDayPosterEditor() {
   state.dayPoster = buildDayPosterState()
   openSheet(`
     <div class="sheet-head">
-      <div><h2 class="sheet-title">编辑今日饮食图</h2><p class="sheet-sub">拖动照片和热量标签，点标签可以改文字</p></div>
+      <div><h2 class="sheet-title">编辑今日饮食图</h2><p class="sheet-sub">图片和文字可以分开拖动，拖圆点调整大小</p></div>
       <button class="close-btn" data-action="poster-close" aria-label="保存并关闭">×</button>
     </div>
     <div class="sheet-body poster-editor-sheet">
@@ -3546,7 +3668,7 @@ function openDayPosterEditor() {
         </div>
         <button type="button" class="mini-btn" data-action="poster-reset">重置</button>
       </div>
-      <p class="tiny poster-editor-hint">拖动照片、贴图、热量标签到想要的位置；点标签修改数字；图标可以拖动或删除。生成图片后会记住这次排版。</p>
+      <p class="tiny poster-editor-hint">照片、菜名、热量标签、贴纸都可以单独拖动，互不影响；拖圆点调整图片大小或文字字号；点热量标签修改数字；生成图片后会记住这次排版。</p>
     </div>
     <div class="sheet-footer">
       <button class="btn btn-primary btn-block" data-action="poster-export">${icon('check')} 生成图片</button>
@@ -3619,7 +3741,7 @@ async function exportPosterEditor() {
   clone.style.top = '0'
   clone.style.width = '1080px'
   clone.style.height = `${state.dayPoster.height}px`
-  clone.querySelectorAll('.poster-icon-remove').forEach((element) => element.remove())
+  clone.querySelectorAll('.poster-icon-remove, .poster-resize-handle').forEach((element) => element.remove())
   document.body.appendChild(clone)
   try {
     await Promise.all(
